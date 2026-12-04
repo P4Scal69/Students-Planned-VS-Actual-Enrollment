@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class SubjectPrerequisite extends Model
+{
+    use HasFactory;
+
+    protected $fillable = ['curriculum_id', 'subject_id', 'prerequisite_subject_id'];
+
+    public function curriculum(): BelongsTo
+    {
+        return $this->belongsTo(Curriculum::class);
+    }
+
+    public function subject(): BelongsTo
+    {
+        return $this->belongsTo(Subject::class, 'subject_id');
+    }
+
+    public function prerequisiteSubject(): BelongsTo
+    {
+        return $this->belongsTo(Subject::class, 'prerequisite_subject_id');
+    }
+}
