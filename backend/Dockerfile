@@ -22,4 +22,4 @@ RUN composer install --no-dev --optimize-autoloader
 
 EXPOSE 8000
 
-CMD php artisan key:generate --force 2>/dev/null || true; php artisan serve --host=0.0.0.0 --port=$PORT
+CMD if [ -n "$APP_KEY" ]; then grep -v "^APP_KEY=" .env > .env.tmp && echo "APP_KEY=${APP_KEY}" >> .env.tmp && mv .env.tmp .env; fi && php artisan serve --host=0.0.0.0 --port=$PORT
