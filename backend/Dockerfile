@@ -13,7 +13,8 @@ ENV COMPOSER_ALLOW_SUPERUSER=1
 
 COPY . .
 
-RUN mkdir -p bootstrap/cache storage/framework/cache storage/framework/sessions storage/framework/views storage/logs && \
+RUN cp .env.example .env 2>/dev/null || true && \
+    mkdir -p bootstrap/cache storage/framework/cache storage/framework/sessions storage/framework/views storage/logs && \
     chmod -R 777 bootstrap/cache storage && \
     touch database/database.sqlite 2>/dev/null || true
 
