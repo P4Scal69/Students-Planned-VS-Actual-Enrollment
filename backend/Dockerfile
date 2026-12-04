@@ -14,12 +14,11 @@ ENV COMPOSER_ALLOW_SUPERUSER=1
 COPY . .
 
 RUN mkdir -p bootstrap/cache storage/framework/cache storage/framework/sessions storage/framework/views storage/logs && \
-    chmod -R 777 bootstrap/cache storage
+    chmod -R 777 bootstrap/cache storage && \
+    touch database/database.sqlite 2>/dev/null || true
 
 RUN composer install --no-dev --optimize-autoloader
 
-RUN php artisan key:generate --force
-
 EXPOSE 8000
 
-CMD php artisan serve --host=0.0.0.0 --port=$PORT
+CMD php artisan key:generate --force 2>/dev/null || true; php artisan serve --host=0.0.0.0 --port=$PORT
