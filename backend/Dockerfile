@@ -9,7 +9,12 @@ RUN apt-get update && apt-get install -y \
 
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
+ENV COMPOSER_ALLOW_SUPERUSER=1
+
 COPY . .
+
+RUN mkdir -p bootstrap/cache storage/framework/cache storage/framework/sessions storage/framework/views storage/logs && \
+    chmod -R 777 bootstrap/cache storage
 
 RUN composer install --no-dev --optimize-autoloader
 
