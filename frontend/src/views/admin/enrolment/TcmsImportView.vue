@@ -115,7 +115,7 @@ const doGradePreview = async () => {
     const formData = new FormData()
     gradeFiles.value.forEach(f => formData.append('grade_files[]', f))
     const token = localStorage.getItem('token')
-    const res = await fetch('/api/admin/grades/preview', {
+    const res = await fetch(import.meta.env.VITE_API_BASE_URL + '/api/admin/grades/preview', {
       method: 'POST',
       headers: { 'Accept': 'application/json', Authorization: token ? `Bearer ${token}` : '' },
       body: formData,
@@ -191,7 +191,7 @@ const doPlanPreview = async () => {
     const formData = new FormData()
     planFiles.value.forEach(f => formData.append('plan_files[]', f))
     const token = localStorage.getItem('token')
-    const res = await fetch('/api/admin/plan-actual/preview/plan', {
+    const res = await fetch(import.meta.env.VITE_API_BASE_URL + '/api/admin/plan-actual/preview/plan', {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
@@ -223,7 +223,7 @@ const doActualPreview = async () => {
     const formData = new FormData()
     formData.append('actual_file', actualFile.value)
     const token = localStorage.getItem('token')
-    const res = await fetch('/api/admin/plan-actual/preview/actual', {
+    const res = await fetch(import.meta.env.VITE_API_BASE_URL + '/api/admin/plan-actual/preview/actual', {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
@@ -258,7 +258,7 @@ const doPlanActualCompare = async () => {
     planFiles.value.forEach(f => formData.append('plan_files[]', f))
     formData.append('actual_file', actualFile.value)
     const token = localStorage.getItem('token')
-    const res = await fetch('/api/admin/plan-actual/compare', {
+    const res = await fetch(import.meta.env.VITE_API_BASE_URL + '/api/admin/plan-actual/compare', {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
