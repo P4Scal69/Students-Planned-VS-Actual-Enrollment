@@ -1,10 +1,30 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { Upload, Menu, ChevronLeft, ChevronRight } from '@lucide/vue'
+import { usePageSectionsStore } from '../stores/pageSections'
 
 const collapsed = ref(false)
 const route = useRoute()
+const pageSections = usePageSectionsStore()
+const activeSection = ref('')
+
+// Sidebar section list for the Data Import page. Visibility comes from
+// the pageSections store, so Step 3 sections (Exam Results, Programme
+// Progress, Study Plan) only show up after a grade file is uploaded.
+const SECTION_LINKS = [
+  { id: 'section-upload', label: 'Upload & Preview', key: 'upload' },
+  { id: 'section-compare', label: 'Plan vs Actual', key: 'compare' },
+  { id: 'section-email-draft', label: 'Email Draft', key: 'emailDraft' },
+  { id: 'section-exam', label: 'Exam Results', key: 'exam' },
+  { id: 'section-progress', label: 'Programme Progress', key: 'progress' },
+  { id: 'section-study-plan', label: 'Study Plan', key: 'studyPlan' },
+]
+const visibleSections = computed(() => SECTION_LINKS.filter(s => pageSections.visible[s.key]))
+const scrollToSection = (id) => {
+  activeSection.value = id
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 const nav = [
   { label: 'Data Import', to: '/imports', icon: Upload },
@@ -44,6 +64,21 @@ const siteTitle = 'Plan vs Actual Comparison'
           <component :is="item.icon" class="w-5 h-5 shrink-0" />
           <span v-if="!collapsed" class="text-sm">{{ item.label }}</span>
         </router-link>
+
+        <!-- Page sections (Data Import page only; Step 3 links appear
+             only while those sections are rendered) -->
+        <div v-if="!collapsed && route.path === '/imports' && visibleSections.length" class="pt-4">
+          <div class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Sections</div>
+          <button
+            v-for="section in visibleSections"
+            :key="section.id"
+            @click="scrollToSection(section.id)"
+            class="flex w-full items-center px-3 py-2 rounded-lg text-left text-sm transition-colors"
+            :class="activeSection === section.id ? 'bg-blue-700 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'"
+          >
+            {{ section.label }}
+          </button>
+        </div>
       </nav>
     </aside>
 
@@ -52,6 +87,19 @@ const siteTitle = 'Plan vs Actual Comparison'
       <main class="flex-1 p-4 lg:p-6 overflow-y-auto">
         <RouterView />
       </main>
+    
+          <footer class="px-4 lg:px-6 py-8 flex items-center gap-4 text-xs" style="background: linear-gradient(to right, #2f72dc, #2f72dc); color: #eff2f3;">
+        <div class="flex-1">
+          Persiaran Perdana BBN Putra Nilai,<br />
+          71800 Nilai,<br />
+          Negeri Sembilan
+        </div>
+        <div class="text-center font-medium">&copy;COPYRIGHT - CONTINUOUS LEARNING CENTRE 2026</div>
+        <div class="flex-1 flex justify-end">
+         
+        </div>
+
+      </footer>
     </div>
   </div>
 </template>
@@ -63,3 +111,4 @@ const siteTitle = 'Plan vs Actual Comparison'
   color: #fff;
 }
 </style>
+

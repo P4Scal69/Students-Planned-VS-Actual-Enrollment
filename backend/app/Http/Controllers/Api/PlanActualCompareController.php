@@ -85,6 +85,7 @@ class PlanActualCompareController extends Controller
             return response()->json(array_merge($comparison, [
                 'plan_summary' => $plan['summary'],
                 'actual_summary' => $actual['summary'],
+                'subjects_meta' => $plan['subjects_meta'] ?? [],
             ]));
         } catch (\Throwable $e) {
             return response()->json(['students' => [], 'summary' => [], 'error' => 'Comparison failed: ' . $e->getMessage()], 500);
@@ -94,6 +95,8 @@ class PlanActualCompareController extends Controller
     private function mergePlanFiles(array $files): array
     {
         $byMatric = [];
+        $metaByCode = [];
+        $metaOrder = [];
         foreach ($files as $file) {
             $parsed = $this->parsePlanFile($file->getRealPath(), $file->getClientOriginalName());
             if (!empty($parsed['error'])) {
@@ -114,6 +117,17 @@ class PlanActualCompareController extends Controller
                     $byMatric[$m]['planned'][] = $p;
                 }
             }
+            foreach (($parsed['subjects_meta'] ?? []) as $sm) {
+                $c = $sm['code'] ?? '';
+                if ($c === '') continue;
+                if (!isset($metaByCode[$c])) {
+                    $metaByCode[$c] = ['code' => $c, 'credits' => $sm['credits'] ?? null, 'prereq' => $sm['prereq'] ?? ''];
+                    $metaOrder[] = $c;
+                } else {
+                    if ($metaByCode[$c]['credits'] === null && ($sm['credits'] ?? null) !== null) $metaByCode[$c]['credits'] = $sm['credits'];
+                    if (trim((string) $metaByCode[$c]['prereq']) === '' && trim((string) ($sm['prereq'] ?? '')) !== '') $metaByCode[$c]['prereq'] = $sm['prereq'];
+                }
+            }
         }
 
         $plannedTotal = 0;
@@ -132,12 +146,13 @@ class PlanActualCompareController extends Controller
         unset($s);
 
         if (empty($byMatric)) {
-            return ['students' => [], 'summary' => ['students' => 0, 'planned_total' => 0], 'error' => 'No active students with dated-marker subjects detected in plan files. Check that the files are study-plan format (Matriculation No. column + subject columns with markers like 8/26).'];
+            return ['students' => [], 'summary' => ['students' => 0, 'planned_total' => 0], 'subjects_meta' => [], 'error' => 'No active students with dated-marker subjects detected in plan files. Check that the files are study-plan format (Matriculation No. column + subject columns with markers like 8/26).'];
         }
 
         return [
             'students' => array_values($byMatric),
             'summary' => ['students' => count($byMatric), 'planned_total' => $plannedTotal],
+            'subjects_meta' => array_map(fn ($c) => $metaByCode[$c], $metaOrder),
         ];
     }
 
@@ -171,6 +186,7 @@ class PlanActualCompareController extends Controller
 
         try {
             $students = [];
+            $subjectsMetaAll = [];
             foreach ($spreadsheet->getAllSheets() as $sheet) {
                 $data = $sheet->toArray(null, true, false, false);
                 if (empty($data)) continue;
@@ -209,6 +225,24 @@ class PlanActualCompareController extends Controller
                     }
                 }
                 if ($matricCol === null) $matricCol = 3;
+
+                // Credit-hours / prerequisite rows above the header row (aligned by subject column)
+                $creditsRow = null;
+                $prereqRow = null;
+                for ($r = $headerRow - 1; $r >= max(0, $headerRow - 4); $r--) {
+                    $joinedRow = strtolower(implode(' ', array_map(fn($v) => trim((string)$v), $data[$r] ?? [])));
+                    if ($creditsRow === null && str_contains($joinedRow, 'credit')) $creditsRow = $r;
+                    if ($prereqRow === null && str_contains($joinedRow, 'prereq')) $prereqRow = $r;
+                }
+                foreach ($subjectCols as $colIdx => $code) {
+                    $creditsVal = $creditsRow !== null ? trim((string)($data[$creditsRow][$colIdx] ?? '')) : '';
+                    $prereqVal = $prereqRow !== null ? trim((string)($data[$prereqRow][$colIdx] ?? '')) : '';
+                    $subjectsMetaAll[] = [
+                        'code' => $code,
+                        'credits' => is_numeric($creditsVal) ? (int) $creditsVal : null,
+                        'prereq' => $prereqVal,
+                    ];
+                }
 
                 foreach ($keys as $r) {
                     if ($r <= $headerRow) continue;
@@ -255,6 +289,7 @@ class PlanActualCompareController extends Controller
                 return [
                     'students' => array_values($students),
                     'summary' => ['students' => count($students), 'planned_total' => $plannedTotal],
+                    'subjects_meta' => $subjectsMetaAll,
                 ];
             }
             // XLSX found no students — fall back to CSV parsing
@@ -366,6 +401,25 @@ class PlanActualCompareController extends Controller
                 }
             }
 
+            // Credit-hours / prerequisite rows above the header row (aligned by subject column)
+            $creditsRowIdx = null;
+            $prereqRowIdx = null;
+            for ($r = $headerRowIdx - 1; $r >= max(0, $headerRowIdx - 4); $r--) {
+                $joinedRow = strtolower(implode(' ', array_map(fn($v) => trim((string)$v), $allLines[$r] ?? [])));
+                if ($creditsRowIdx === null && str_contains($joinedRow, 'credit')) $creditsRowIdx = $r;
+                if ($prereqRowIdx === null && str_contains($joinedRow, 'prereq')) $prereqRowIdx = $r;
+            }
+            $subjectsMeta = [];
+            foreach ($subjectCols as $colIdx => $code) {
+                $creditsVal = $creditsRowIdx !== null ? trim((string)($allLines[$creditsRowIdx][$colIdx] ?? '')) : '';
+                $prereqVal = $prereqRowIdx !== null ? trim((string)($allLines[$prereqRowIdx][$colIdx] ?? '')) : '';
+                $subjectsMeta[] = [
+                    'code' => $code,
+                    'credits' => is_numeric($creditsVal) ? (int) $creditsVal : null,
+                    'prereq' => $prereqVal,
+                ];
+            }
+
             for ($i = $headerRowIdx + 1; $i < count($allLines); $i++) {
                 $data = $allLines[$i];
                 if (count(array_filter($data, fn($v) => trim((string)$v) !== '')) === 0) continue;
@@ -412,6 +466,7 @@ class PlanActualCompareController extends Controller
             return [
                 'students' => array_values($students),
                 'summary' => ['students' => count($students), 'planned_total' => $plannedTotal],
+                'subjects_meta' => $subjectsMeta,
             ];
         } catch (\Throwable $e) {
             return ['students' => [], 'summary' => ['students' => 0, 'planned_total' => 0], 'error' => $e->getMessage()];

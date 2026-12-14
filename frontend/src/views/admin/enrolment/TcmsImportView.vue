@@ -1,6 +1,7 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
+import { usePageSectionsStore } from '../../../stores/pageSections'
 
 // Plan vs Actual comparison
 const planFiles = ref([])
@@ -11,11 +12,64 @@ const comparing = ref(false)
 const planPreview = ref(null)
 const actualPreview = ref(null)
 const planPreviewTab = ref('plan')
+const subjectsMeta = ref([])
+const studyCollapsed = ref({})
+const studyPdfBusy = ref('')
 const compareResults = ref(null)
 const compareError = ref('')
 const resultFilter = ref('all')
 const sortBy = ref('id_asc')
 const reporting = ref(false)
+
+// Email draft (mailto:)
+const emailDraftFilter = ref('not_enrolled')
+const emailSubject = ref('Study Plan vs Enrollment — Action Required')
+const emailBody = computed(() => {
+  switch (emailDraftFilter.value) {
+    case 'not_enrolled':
+      return `Dear Student,
+
+According to our records, your name does not appear in the current TCMS enrolment data, which indicates that you have not yet enrolled for the upcoming semester.
+
+To avoid any delay in your academic progression, please complete your enrolment at your earliest convenience. If you believe this is an error or require assistance, kindly contact the Continuous Learning Centre.
+
+Best regards,
+Continuous Learning Centre`
+    case 'partial':
+      return `Dear Student,
+
+A review of your enrolment shows that some subjects from your approved study plan have not been registered in TCMS for the upcoming semester.
+
+Please ensure all remaining planned subjects are enrolled promptly to maintain your academic standing. If you need guidance on subject selection or encounter any issues, please reach out to the Continuous Learning Centre.
+
+Best regards,
+Continuous Learning Centre`
+    case 'enrolled_extra':
+      return `Dear Student,
+
+Your enrolment includes subjects that are not part of your approved study plan. While additional subjects may be permitted in certain cases, unapproved enrolments can affect your credit load and graduation timeline.
+
+Please verify these extra subjects with your programme coordinator or the Continuous Learning Centre to confirm whether they should remain on your record or be adjusted.
+
+Best regards,
+Continuous Learning Centre`
+    default:
+      return `Dear Student,
+
+This email is regarding your study plan and current enrolment status. Please take any necessary action to ensure your enrolment aligns with your approved plan.
+
+Best regards,
+Continuous Learning Centre`
+  }
+})
+
+// Rows for email draft, filtered by emailDraftFilter (only not_enrolled, partial, enrolled_extra)
+const emailDraftRows = computed(() => {
+  if (!compareResults.value?.rows) return []
+  const allowed = ['not_enrolled', 'partial', 'enrolled_extra']
+  if (!allowed.includes(emailDraftFilter.value)) return []
+  return compareResults.value.rows.filter(r => rowStatus(r) === emailDraftFilter.value)
+})
 
 // Grade / exam results
 const gradeFiles = ref([])
@@ -33,12 +87,11 @@ const PROGRAMMES = [
   { code: 'MBA-ODL', name: 'MBA-ODL', level: 'PG' },
   { code: 'EM-ODL', name: 'EM-ODL', level: 'PG' },
   { code: 'MIT-ODL', name: 'MIT-ODL', level: 'PG' },
-  { code: 'MSCM', name: 'MSCM', level: 'PG' },
-  { code: 'BIM-ODL', name: 'BIM-ODL', level: 'PG' },
+  { code: 'MSCM-BIM-ODL', name: 'MSCM BIM-ODL', level: 'PG' },
   { code: 'MSFM-ODL', name: 'MSFM-ODL', level: 'PG' },
   { code: 'MSIPM-ODL', name: 'MSIPM-ODL', level: 'PG' },
   { code: 'DBA-ODL', name: 'DBA-ODL', level: 'PG' },
-  { code: 'DED-ODL', name: 'DED-ODL', level: 'UG' },
+  { code: 'DED-ODL', name: 'DED-ODL', level: 'PG' },
 ]
 
 // DBA programme structure (module code -> { name, credits })
@@ -57,7 +110,7 @@ const DBA_STRUCTURE = {
 }
 
 // Programme structures by programme code (add a programme's modules here and the
-// Programme Progress sheet/transcript picks it up automatically)
+// the transcript/study plan picks it up automatically)
 const PROGRAMME_STRUCTURES = {
   'DBA-ODL': DBA_STRUCTURE,
 }
@@ -79,6 +132,107 @@ const programmeProgress = (student, modules) => {
     }
   }
   return { total, passed, remainingCredits: total - passed, remaining, failed }
+}
+
+// Suggested intake (term) planning: 5 intakes/year, max credits per term
+const INTAKE_MONTHS = [
+  { name: 'January', month: 0 }, { name: 'March', month: 2 }, { name: 'May/Jun', month: 5 },
+  { name: 'August', month: 7 }, { name: 'October', month: 9 },
+]
+const TERM_CREDIT_CAP = 10
+const nextIntakeTerm = (from = new Date()) => {
+  for (const t of INTAKE_MONTHS) if (t.month >= from.getMonth()) return { ...t, year: from.getFullYear() }
+  return { ...INTAKE_MONTHS[0], year: from.getFullYear() + 1 }
+}
+const followingIntake = (term) => {
+  const i = INTAKE_MONTHS.findIndex(t => t.month === term.month)
+  return i === INTAKE_MONTHS.length - 1 ? { ...INTAKE_MONTHS[0], year: term.year + 1 } : { ...INTAKE_MONTHS[i + 1], year: term.year }
+}
+const termLabel = (t) => `${t.name} ${t.year}`
+
+// Chronological sort key for an intake label like "January 2027" (Infinity if unparseable)
+const termSortKey = (label) => {
+  const parts = String(label || '').trim().split(' ')
+  const year = parseInt(parts.pop(), 10)
+  const monthName = parts.join(' ')
+  const term = INTAKE_MONTHS.find(t => t.name === monthName)
+  return term && Number.isFinite(year) ? year * 12 + term.month : Infinity
+}
+
+// Intake choices offered in the Suggested Intake dropdowns (next 16 intakes)
+const INTAKE_OPTIONS = (() => {
+  const out = []
+  let t = nextIntakeTerm()
+  for (let i = 0; i < 16; i++) { out.push(termLabel(t)); t = followingIntake(t) }
+  return out
+})()
+
+// Normalized matching key for course codes: letters + first 4 digits
+// (e.g. "MGT 1105E-U" -> "MGT1105", "DBA7111E" -> "DBA7111")
+const normalizeCodeKey = (code) => {
+  const clean = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const m = clean.match(/([A-Z]{2,5})(\d{3,4})/)
+  return m ? m[1] + m[2] : clean
+}
+
+// Extract prerequisite course keys from a raw prerequisite cell
+// (handles "ECO 2103E", "MPU2182/ 2305", "PEP MPU2182/2305" style values)
+const prereqKeysOf = (raw) => {
+  if (!raw) return []
+  const keys = [...String(raw).matchAll(/[A-Za-z]{2,5}\s?\d{3,4}/g)].map(x => normalizeCodeKey(x[0]))
+  let lastLetters = ''
+  for (const part of String(raw).split('/').map(p => p.trim()).filter(Boolean)) {
+    const codeMatch = part.match(/([A-Za-z]{2,5})\s?\d{3,4}/)
+    if (codeMatch) lastLetters = codeMatch[1].toUpperCase()
+    else {
+      const numMatch = part.match(/\d{3,4}/)
+      if (numMatch && lastLetters) keys.push(lastLetters + numMatch[0])
+    }
+  }
+  return [...new Set(keys)]
+}
+
+// Assign each remaining subject (not passed, incl. failed-to-retake) to a suggested
+// intake, in structure order, packing up to `cap` credits per term. Modules heavier
+// than the cap (e.g. dissertation) get a fresh term to themselves. A subject is never
+// scheduled in the same/earlier term than its prerequisite (unless already passed).
+// Manual per-subject overrides (code -> intake label) are applied on top of the
+// auto-pack afterwards, bypassing the cap (the UI warns when a term then exceeds it).
+const suggestIntakes = (student, modules, cap = TERM_CREDIT_CAP, prereqMap = {}, overrides = {}) => {
+  const map = {}
+  const terms = [nextIntakeTerm()]
+  const termAt = (idx) => {
+    while (terms.length <= idx) terms.push(followingIntake(terms[terms.length - 1]))
+    return terms[idx]
+  }
+  const keyOf = (m) => normalizeCodeKey(m.code)
+  const passedKeys = new Set((student.subjects || []).filter(x => x.grade && isPass(x.grade)).map(x => normalizeCodeKey(x.code)))
+  const termOf = {}
+  let termIdx = 0
+  let used = 0
+  for (const m of modules) {
+    const g = studentGrade(student, m.code)
+    if (g && isPass(g)) { termOf[keyOf(m)] = -1; continue }
+    let minIdx = termIdx
+    for (const pk of (prereqMap[keyOf(m)] || [])) {
+      if (passedKeys.has(pk)) continue
+      if (pk in termOf && termOf[pk] >= 0) minIdx = Math.max(minIdx, termOf[pk] + 1)
+    }
+    if (minIdx > termIdx) { termIdx = minIdx; used = 0 }
+    if (m.credits > cap || (m.credits <= 0 && /diss/i.test(`${m.code} ${m.name || ''}`))) {
+      if (used > 0) { termIdx++; used = 0 }
+      map[m.code] = termLabel(termAt(termIdx)); termOf[keyOf(m)] = termIdx
+      termIdx++; used = 0
+      continue
+    }
+    if (used + m.credits > cap) { termIdx++; used = 0 }
+    map[m.code] = termLabel(termAt(termIdx)); termOf[keyOf(m)] = termIdx
+    used += m.credits
+  }
+  for (const [code, label] of Object.entries(overrides || {})) {
+    if (code in map && label) map[code] = label
+  }
+  return map
 }
 
 // Compute remaining subjects for DBA students
@@ -104,6 +258,17 @@ const dbaRemaining = computed(() => {
 })
 
 const selectedProgramme = ref('')
+
+// Keep the sidebar section list (SimpleLayout) in sync with the sections
+// below. Conditions mirror each section's v-if; Step 3 sections
+// (exam/progress/studyPlan) only appear once a grade file is uploaded.
+const pageSections = usePageSectionsStore()
+watch(() => !!compareResults.value, (v) => pageSections.setVisible('compare', v), { immediate: true })
+watch(() => !!compareResults.value, (v) => pageSections.setVisible('emailDraft', v), { immediate: true })
+watch(() => !!(gradePreview.value && compareResults.value), (v) => pageSections.setVisible('exam', v), { immediate: true })
+watch(() => !!(selectedProgramme.value === 'DBA-ODL' && gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
+watch(() => !!(gradePreview.value && subjectsMeta.value.length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
+onBeforeUnmount(() => pageSections.reset())
 
 // Auto-set examLevel from programme
 const examLevel = computed(() => {
@@ -165,6 +330,11 @@ const dbaRemainingCredits = (student) => {
     if (!g || !isPass(g)) total += m.credits
   }
   return total
+}
+
+const dbaCourseCounts = (student) => {
+  const prog = programmeProgress(student, dbaModules)
+  return { passed: dbaModules.length - prog.remaining.length, remaining: prog.remaining.length }
 }
 
 const onGradeFiles = (e) => { gradeFiles.value = Array.from(e.target.files || []); gradePreview.value = null }
@@ -234,6 +404,267 @@ const filteredExamRows = computed(() => {
   return rows
 })
 
+// Programme Progress follows the Exam Results filter (only filtered students shown)
+const progressStudents = computed(() => {
+  const ids = new Set(filteredExamRows.value.map(r => r.student_id))
+  return (gradePreview.value?.students || []).filter(s => ids.has(s.matrix_no))
+})
+
+// Prerequisite map (normalized subject key -> [prerequisite keys]) from plan-file metadata
+const prereqMap = computed(() => {
+  const map = {}
+  for (const sm of (subjectsMeta.value || [])) {
+    const keys = prereqKeysOf(sm.prereq)
+    if (keys.length) map[normalizeCodeKey(sm.code)] = keys
+  }
+  return map
+})
+
+// Manual Suggested Intake assignments: { [matrix_no]: { [code]: intakeLabel } }.
+// Applied on top of the auto-pack in suggestIntakes (see suggestedMap).
+const intakeOverrides = ref({})
+
+// Suggested intake per student per module code (for the selected programme structure),
+// including manual overrides
+const suggestedMap = computed(() => {
+  const map = {}
+  const modules = programmeModules(selectedProgramme.value)
+  if (modules.length) {
+    for (const s of (gradePreview.value?.students || [])) map[s.matrix_no] = suggestIntakes(s, modules, TERM_CREDIT_CAP, prereqMap.value, intakeOverrides.value[s.matrix_no] || {})
+  }
+  return map
+})
+
+// Auto-pack only (no overrides), used for the default dropdown option
+const autoSuggestedMap = computed(() => {
+  const map = {}
+  const modules = programmeModules(selectedProgramme.value)
+  if (modules.length) {
+    for (const s of (gradePreview.value?.students || [])) map[s.matrix_no] = suggestIntakes(s, modules, TERM_CREDIT_CAP, prereqMap.value)
+  }
+  return map
+})
+
+// Total credits assigned per intake per student (from the final, overridden map)
+const intakeTotalsMap = computed(() => {
+  const map = {}
+  const modules = programmeModules(selectedProgramme.value)
+  for (const s of (gradePreview.value?.students || [])) {
+    const sug = suggestedMap.value[s.matrix_no] || {}
+    const totals = {}
+    for (const m of modules) {
+      if (sug[m.code]) totals[sug[m.code]] = (totals[sug[m.code]] || 0) + m.credits
+    }
+    map[s.matrix_no] = totals
+  }
+  return map
+})
+
+// Dropdown choices for one subject: the next intakes, plus its auto/overridden
+// intake if outside that window, in chronological order
+const intakeOptionsFor = (matrixNo, code) => {
+  const labels = new Set(INTAKE_OPTIONS)
+  const auto = autoSuggestedMap.value[matrixNo]?.[code]
+  if (auto) labels.add(auto)
+  const current = intakeOverrides.value[matrixNo]?.[code]
+  if (current) labels.add(current)
+  return [...labels].sort((a, b) => termSortKey(a) - termSortKey(b))
+}
+
+const intakeOverloaded = (matrixNo, code) => {
+  const label = suggestedMap.value[matrixNo]?.[code]
+  if (!label) return false
+  // Dissertation is always scheduled alone above the cap by design, so it never warns
+  const mod = programmeModules(selectedProgramme.value).find(m => m.code === code)
+  if (mod && /diss/i.test(`${mod.code} ${mod.name || ''}`)) return false
+  return (intakeTotalsMap.value[matrixNo]?.[label] || 0) > TERM_CREDIT_CAP
+}
+
+// Warning text when a subject's prerequisite is scheduled in the same/later
+// intake (only possible via a manual override; the auto-pack prevents it)
+const intakePrereqWarning = (student, code) => {
+  const sug = suggestedMap.value[student.matrix_no] || {}
+  const mine = termSortKey(sug[code])
+  if (!Number.isFinite(mine)) return ''
+  const passedKeys = new Set((student.subjects || []).filter(x => x.grade && isPass(x.grade)).map(x => normalizeCodeKey(x.code)))
+  const codeByKey = new Map(programmeModules(selectedProgramme.value).map(m => [normalizeCodeKey(m.code), m.code]))
+  for (const pk of (prereqMap.value[normalizeCodeKey(code)] || [])) {
+    if (passedKeys.has(pk)) continue
+    const pcode = codeByKey.get(pk)
+    if (pcode && termSortKey(sug[pcode]) >= mine) return `Prerequisite ${pcode} is not scheduled before this intake`
+  }
+  return ''
+}
+
+// Dropdown handler: empty value restores the auto suggestion for that subject
+const onIntakeOverride = (matrixNo, code, event) => {
+  const label = event.target.value
+  const next = { ...(intakeOverrides.value[matrixNo] || {}) }
+  if (label) next[code] = label
+  else delete next[code]
+  intakeOverrides.value = { ...intakeOverrides.value, [matrixNo]: next }
+}
+
+const resetIntakeOverrides = (matrixNo) => {
+  intakeOverrides.value = { ...intakeOverrides.value, [matrixNo]: {} }
+}
+
+// Study-plan modules from the uploaded plan file(s): code, name (from fed structures
+// when available), credit hours and prerequisite as read from the file itself
+const studyModules = computed(() => {
+  const metaByKey = new Map()
+  for (const sm of (subjectsMeta.value || [])) {
+    const k = normalizeCodeKey(sm.code)
+    if (!metaByKey.has(k)) metaByKey.set(k, sm)
+  }
+  const struct = programmeModules(selectedProgramme.value)
+  if (struct.length) {
+    // Fed structure is authoritative for sequence/names/credits (identical to
+    // Programme Progress); plan-file metadata only supplies prerequisites.
+    return struct.map(m => ({
+      code: m.code,
+      name: m.name,
+      credits: m.credits,
+      prereq: metaByKey.get(normalizeCodeKey(m.code))?.prereq || '',
+    }))
+  }
+  return (subjectsMeta.value || []).map(sm => ({
+    code: sm.code,
+    name: sm.code,
+    credits: sm.credits ?? 0,
+    prereq: sm.prereq || '',
+  }))
+})
+
+const TERM_ABBR = { January: 'JAN', March: 'MAR', 'May/Jun': 'MAY/JUN', August: 'AUG', October: 'OCT', September: 'SEP', November: 'NOV' }
+const termHeading = (label) => {
+  const parts = String(label).split(' ')
+  const year = parts.pop()
+  const month = parts.join(' ')
+  return `${TERM_ABBR[month] || month.toUpperCase()} ${year}`
+}
+
+// Completed courses + per-term upcoming tables for one student, labelled by intake term only.
+const buildStudyPlan = (student) => {
+  const modules = studyModules.value
+  const sug = suggestIntakes(student, modules, TERM_CREDIT_CAP, prereqMap.value, intakeOverrides.value[student.matrix_no] || {})
+  const completed = []
+  const terms = []
+  const termIdxByLabel = new Map()
+  for (const m of modules) {
+    const g = studentGrade(student, m.code)
+    if (g && isPass(g)) {
+      completed.push({ ...m, grade: g })
+      continue
+    }
+    const label = sug[m.code] || '—'
+    if (!termIdxByLabel.has(label)) { termIdxByLabel.set(label, terms.length); terms.push({ label, subjects: [] }) }
+    terms[termIdxByLabel.get(label)].subjects.push({ ...m, grade: g || '' })
+  }
+  const sumCr = (arr) => arr.reduce((a, m) => a + m.credits, 0)
+  const completedTotal = sumCr(completed)
+  terms.forEach(t => { t.total = sumCr(t.subjects) })
+  terms.sort((a, b) => termSortKey(a.label) - termSortKey(b.label))
+  const remainingTotal = terms.reduce((a, t) => a + t.total, 0)
+  const overallTotal = completedTotal + remainingTotal
+  return { completed, terms, completedTotal, overallTotal, remainingTotal }
+}
+
+// Download one student's study plan as PDF matching the on-screen document
+// (single table: completed, per-term sections, overall total and remaining credits)
+const downloadStudyPlanPdf = async (student) => {
+  studyPdfBusy.value = student.matrix_no
+  const plan = buildStudyPlan(student)
+  const disclaimer = 'This study plan is designed for you to follow through for on-time graduation. Your request to change this plan or failure to adhere to this plan may cause delay in your graduation.'
+  try {
+    let jsPDF, autoTable
+    try {
+      jsPDF = (await import('jspdf')).default
+      autoTable = (await import('jspdf-autotable')).default
+    } catch (importError) {
+      const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      const cell = 'border:1px solid #000;text-align:center;vertical-align:middle;padding:1px 4px;'
+      const courseRows = (arr) => arr.map(m => `<tr style="height:17px;background:#fff;"><td style="${cell}">${esc(m.code)}</td><td style="${cell}">${esc(m.name)}</td><td style="${cell}">${esc(m.credits)}</td><td style="${cell}">${esc(m.prereq || '')}</td></tr>`).join('')
+      const sectionCell = 'border-top:1px solid #000;border-bottom:1px solid #000;text-align:center;vertical-align:middle;padding:1px 4px;background:#C0C0C0;'
+      const sectionRow = (label) => `<tr style="height:17px;background:#C0C0C0;"><td style="${sectionCell}border-left:1px solid #000;"></td><td style="${sectionCell}font-weight:bold;">${esc(label)}</td><td style="${sectionCell}"></td><td style="${sectionCell}border-right:1px solid #000;"></td></tr>`
+      const totalRow = (total, grey = false) => `<tr style="height:17px;background:${grey ? '#C0C0C0' : '#fff'};"><td style="${cell}"></td><td style="${cell}font-weight:bold;">Total</td><td style="${cell}font-weight:bold;">${esc(total)}</td><td style="${cell}"></td></tr>`
+      const summaryRow = (label, value) => `<tr style="height:18px;background:#C0C0C0;"><td style="${cell}"></td><td style="${cell}font-weight:bold;">${esc(label)}</td><td style="${cell}font-weight:bold;">${esc(value)}</td><td style="${cell}"></td></tr>`
+      let rows = sectionRow('Course Completed') + courseRows(plan.completed) + totalRow(plan.completedTotal, !plan.terms.length)
+      plan.terms.forEach((t, i) => { rows += sectionRow(termHeading(t.label)) + courseRows(t.subjects) + totalRow(t.total, i === plan.terms.length - 1) })
+      rows += summaryRow('OVERALL TOTAL CREDITS', plan.overallTotal) + summaryRow('OVERALL REMAINING CREDITS', plan.remainingTotal)
+      const w = window.open('', '_blank')
+      if (!w) throw importError
+      w.document.write(`<html><head><title>Study Plan</title><style>body{font-family:sans-serif;color:#000;}table{border-collapse:collapse;table-layout:fixed;width:676px;font-size:10px;}</style></head><body><div style="width:676px;margin:0 auto;"><h2 style="text-align:center;font-size:15px;">Study Plan</h2><div style="display:flex;justify-content:space-between;font-size:11px;"><div><div>NAME : ${esc((student.full_name || '-').toUpperCase())}</div><div>PROGRAMME : ${esc(selectedProgramme.value || '-')}</div></div><div>ID : ${esc(student.matrix_no)}</div></div><table style="margin-top:8px;"><colgroup><col style="width:166px"><col style="width:282px"><col style="width:99px"><col style="width:127px"></colgroup><thead><tr style="height:34px;background:#D7D7D7;"><th style="${cell}font-weight:bold;">Course Code</th><th style="${cell}font-weight:bold;">Course Name</th><th style="${cell}font-weight:bold;">Credit Hour</th><th style="${cell}font-weight:bold;">Pre-requisite (if any)</th></tr></thead><tbody>${rows}</tbody></table><p style="font-size:12px;margin-top:12px;">${esc(disclaimer)}</p></div></body></html>`)
+      w.document.close()
+      w.focus()
+      w.print()
+      return
+    }
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' })
+    const pageWidth = doc.internal.pageSize.getWidth()
+    const tableWidth = 505.5
+    const marginX = (pageWidth - tableWidth) / 2
+    doc.setTextColor(0, 0, 0)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(11.25)
+    doc.text('Study Plan', pageWidth / 2, 40, { align: 'center' })
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8.25)
+    doc.text(`NAME : ${(student.full_name || '-').toUpperCase()}`, marginX, 58)
+    doc.text(`PROGRAMME : ${selectedProgramme.value || '-'}`, marginX, 72)
+    doc.text(`ID : ${student.matrix_no}`, pageWidth - marginX, 58, { align: 'right' })
+    const sectionCell = (content, side) => ({
+      content,
+      styles: {
+        fillColor: [192, 192, 192], fontStyle: 'bold', halign: 'center', valign: 'middle',
+        lineWidth: { top: 0.75, bottom: 0.75, left: side === 'left' ? 0.75 : 0, right: side === 'right' ? 0.75 : 0 },
+      },
+    })
+    const sectionRow = (label) => [sectionCell('', 'left'), sectionCell(label, 'middle'), sectionCell('', 'middle'), sectionCell('', 'right')]
+    const courseRow = (m) => [m.code, m.name, String(m.credits), m.prereq || '']
+    const labelRow = (label, value, grey = false) => {
+      const styles = { fontStyle: 'bold', halign: 'center', valign: 'middle', ...(grey ? { fillColor: [192, 192, 192] } : {}) }
+      return [
+        { content: '', styles },
+        { content: label, styles },
+        { content: String(value), styles },
+        { content: '', styles },
+      ]
+    }
+    const body = []
+    body.push(sectionRow('Course Completed'))
+    plan.completed.forEach(m => body.push(courseRow(m)))
+    body.push(labelRow('Total', plan.completedTotal, !plan.terms.length))
+    plan.terms.forEach((t, i) => {
+      body.push(sectionRow(termHeading(t.label)))
+      t.subjects.forEach(m => body.push(courseRow(m)))
+      body.push(labelRow('Total', t.total, i === plan.terms.length - 1))
+    })
+    body.push(labelRow('OVERALL TOTAL CREDITS', plan.overallTotal, true))
+    body.push(labelRow('OVERALL REMAINING CREDITS', plan.remainingTotal, true))
+    autoTable(doc, {
+      startY: 84,
+      margin: { left: marginX, right: marginX },
+      tableWidth: 505.5,
+      head: [['Course Code', 'Course Name', 'Credit Hour', 'Pre-requisite (if any)']],
+      body,
+      theme: 'grid',
+      styles: { fontSize: 7.5, cellPadding: 2.2, lineWidth: 0.75, lineColor: [0, 0, 0], textColor: [0, 0, 0], halign: 'center', valign: 'middle' },
+      headStyles: { fillColor: [215, 215, 215], fontStyle: 'bold', halign: 'center', valign: 'middle', minCellHeight: 25 },
+      columnStyles: { 0: { cellWidth: 124.5 }, 1: { cellWidth: 211.5 }, 2: { cellWidth: 74.25 }, 3: { cellWidth: 95.25 } },
+    })
+    const finalY = doc.lastAutoTable?.finalY || 84
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(9)
+    doc.text(doc.splitTextToSize(disclaimer, tableWidth), marginX, finalY + 20)
+    doc.save(`StudyPlan_${student.matrix_no}.pdf`)
+  } catch (e) {
+    compareError.value = 'Failed to generate study plan PDF: ' + (e.message || e)
+  } finally {
+    studyPdfBusy.value = ''
+  }
+}
+
 const doGradePreview = async () => {
   if (!gradeFiles.value.length) return
   gradeUploading.value = true
@@ -262,7 +693,7 @@ const doGradePreview = async () => {
   }
 }
 
-const onPlanFiles = (e) => { planFiles.value = Array.from(e.target.files || []); planPreview.value = null; compareResults.value = null; compareError.value = '' }
+const onPlanFiles = (e) => { planFiles.value = Array.from(e.target.files || []); planPreview.value = null; compareResults.value = null; subjectsMeta.value = []; compareError.value = '' }
 const onActualFile = (e) => { actualFile.value = e.target.files?.[0] || null; actualPreview.value = null; compareResults.value = null; compareError.value = '' }
 
 const rowStatus = (r) => {
@@ -333,6 +764,7 @@ const doPlanPreview = async () => {
     const data = await res.json()
     if (data?.error) throw new Error(data.error)
     planPreview.value = data
+    subjectsMeta.value = data.subjects_meta || []
     planPreviewTab.value = 'plan'
   } catch (e) {
     compareError.value = e.message || 'Failed to preview plan file.'
@@ -402,6 +834,7 @@ const doPlanActualCompare = async () => {
     const data = await res.json()
     if (data?.error) throw new Error(data.error)
     compareResults.value = data
+    subjectsMeta.value = data.subjects_meta || subjectsMeta.value
   } catch (e) {
     if (e.name === 'AbortError') {
       compareError.value = 'Comparison timed out (180s). Try fewer/smaller files.'
@@ -489,7 +922,7 @@ const downloadReport = async () => {
       row.getCell(4).font = { bold: true }
     }
 
-    // Grade Results sheet (respects current exam filter)
+    // Grade Results sheet (all students; the Exam Results UI filter/sort does not affect the report)
     if (gradePreview.value) {
       const gws = wb.addWorksheet('Grade Results')
       gws.columns = [
@@ -509,7 +942,7 @@ const downloadReport = async () => {
       const gstatusColors = { pass: 'FFD1FAE5', fail: 'FFFEE2E2', no_result: 'FFF1F5F9', extra: 'FFDBEAFE' }
       const gstatusLabel = { pass: 'Passed', fail: 'Failed', no_result: 'No Result Yet', extra: 'Extra students' }
       let gidx = 0
-      for (const r of filteredExamRows.value) {
+      for (const r of [...examRows.value].sort((a, b) => a.student_id.localeCompare(b.student_id))) {
         gidx++
         const subjects = (r.subjects || []).map(s => `${s.code} ${s.grade} · ${isPass(s.grade) ? 'Pass' : 'Fail'}`).join(', ')
         const result = (r.status === 'pass' || r.status === 'fail')
@@ -519,41 +952,6 @@ const downloadReport = async () => {
         const fill = gstatusColors[r.status] || 'FFFFFFFF'
         row.eachCell(cell => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } } })
         row.getCell(6).font = { bold: true }
-      }
-    }
-
-    // Programme Progress sheet (remaining subjects per student; needs grade file + programme structure)
-    const progModules = programmeModules(selectedProgramme.value)
-    if (gradePreview.value && progModules.length) {
-      const pws = wb.addWorksheet('Programme Progress')
-      pws.columns = [
-        { header: '#', width: 6 },
-        { header: 'Student ID', width: 16 },
-        { header: 'Name', width: 28 },
-        { header: 'Programme', width: 14 },
-        { header: 'Total Credits', width: 14 },
-        { header: 'Passed (cr)', width: 12 },
-        { header: 'Remaining (cr)', width: 15 },
-        { header: 'Remaining Subjects', width: 70 },
-        { header: 'Failed (to Retake)', width: 45 },
-      ]
-      pws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
-      pws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } }
-      pws.views = [{ state: 'frozen', ySplit: 1 }]
-      pws.autoFilter = { from: 'A1', to: 'I1' }
-
-      let pidx = 0
-      for (const s of gradePreview.value.students) {
-        pidx++
-        const prog = programmeProgress(s, progModules)
-        const remainingList = prog.remaining.map(m => `${m.code} — ${m.name} (${m.credits}cr)`).join(', ')
-        const failedList = prog.failed.map(m => `${m.code} ${m.grade}`).join(', ')
-        const row = pws.addRow([pidx, s.matrix_no, s.full_name || '-', selectedProgramme.value, prog.total, prog.passed, prog.remainingCredits, remainingList || 'None — complete', failedList || '-'])
-        if (prog.remainingCredits === 0) {
-          row.eachCell(cell => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } } })
-        }
-        row.getCell(4).font = { bold: true }
-        row.getCell(7).font = { bold: true }
       }
     }
 
@@ -575,14 +973,24 @@ const downloadReport = async () => {
     reporting.value = false
   }
 }
+
+// Open mailto: draft for filtered comparison students
+const openMailtoDraft = () => {
+  const rows = emailDraftRows.value
+  if (!rows.length) return
+  const emails = rows.map(r => `${r.student_id}@student.newinti.edu.my`).join(',')
+  const subject = encodeURIComponent(emailSubject.value.trim() || 'Study Plan vs Enrollment')
+  const body = encodeURIComponent(emailBody.value.trim())
+  window.location.href = `mailto:${emails}?subject=${subject}&body=${body}`
+}
 </script>
 
 <template>
   <div>
     <PageHeader title="Plan vs Actual Comparison" description="Compare study plan vs TCMS enrolment. Upload all intake study plan files plus the TCMS actual enrolment list to see which students enrolled and which subjects they took." />
 
-    <!-- Upload & Preview Card -->
-    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mt-4">
+    <!-- Upload & Preview (full width, no outer card) -->
+    <div id="section-upload" class="mt-4 scroll-mt-4">
       <!-- File uploads -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="border border-slate-200 rounded-lg p-3 space-y-2 bg-white">
@@ -700,9 +1108,12 @@ const downloadReport = async () => {
       </div>
 
       <!-- Study Plan vs Actual Enrollment (moved above summary cards) -->
-      <div v-if="compareResults" class="space-y-4 mt-4">
+      <div v-if="compareResults" id="section-compare" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+        <div class="bg-slate-900 px-4 py-4">
+          <h2 class="font-semibold text-white">Study Plan vs Actual Enrollment</h2>
+        </div>
+        <div class="p-4 space-y-4 bg-white">
         <!-- Summary cards -->
-           <h3 class="font-medium text-slate-900 mb-2">Study Plan vs Actual Enrollment</h3>
         <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-8 gap-3">
           <div class="bg-indigo-100 border border-indigo-300 rounded-lg p-3"><div class="text-xs font-medium text-indigo-700">Total Students Detected</div><div class="text-lg font-semibold text-indigo-900">{{ (compareResults.summary?.students_in_plan ?? 0) + filterCounts.extra }}</div></div>
           <div class="bg-indigo-100 border border-indigo-300 rounded-lg p-3"><div class="text-xs font-medium text-indigo-700">Students in Plan</div><div class="text-lg font-semibold text-indigo-900">{{ compareResults.summary?.students_in_plan ?? 0 }}</div></div>
@@ -817,24 +1228,41 @@ const downloadReport = async () => {
                   </td>
                 </tr>
               </tbody>
-              <tbody v-if="examLevel === 'PG'" class="divide-y divide-slate-100">
-                <tr class="bg-emerald-50">
-                  <td class="px-3 py-1.5 font-medium">S</td>
-                  <td class="px-3 py-1.5">Satisfactory</td>
-                  <td class="px-3 py-1.5">—</td>
-                  <td class="px-3 py-1.5"><span class="inline-block px-2 py-0.5 rounded text-xs bg-emerald-100 text-emerald-700 font-medium">Pass</span></td>
-                </tr>
-                <tr class="bg-red-50">
-                  <td class="px-3 py-1.5 font-medium text-red-700">U</td>
-                  <td class="px-3 py-1.5 text-red-700">Unsatisfactory</td>
-                  <td class="px-3 py-1.5 text-red-700">—</td>
-                  <td class="px-3 py-1.5"><span class="inline-block px-2 py-0.5 rounded text-xs bg-red-100 text-red-700 font-medium">Fail</span></td>
-                </tr>
-              </tbody>
             </table>
           </div>
         </div>
         <div v-else class="text-sm text-slate-500">No students match this filter.</div>
+        </div>
+      </div>
+
+      <!-- Email Draft (mailto:) for filtered comparison students -->
+      <div v-if="compareResults" id="section-email-draft" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+        <div class="bg-slate-900 px-4 py-4 flex items-center justify-between gap-4">
+          <h2 class="font-semibold text-white">Email Draft</h2>
+          <span class="text-xs text-slate-300">{{ emailDraftRows.length }} student(s) in current filter</span>
+        </div>
+        <div class="p-4 space-y-4 bg-white">
+          <div v-if="emailDraftRows.length" class="space-y-3">
+            <div class="text-sm text-slate-600">
+              Select a status group, edit the subject/body, then click to open a draft in your default mail client (Outlook Web/Desktop). Recipients are the students in the selected status group. Review and send.
+            </div>
+            <!-- Status filter buttons (only the three actionable groups) -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button @click="emailDraftFilter = 'not_enrolled'" :class="emailDraftFilter==='not_enrolled' ? 'bg-red-600 text-white' : 'bg-white text-red-700 border border-red-200'" class="px-3 py-1 rounded text-xs">Not Enrolled ({{ filterCounts.not_enrolled }})</button>
+              <button @click="emailDraftFilter = 'partial'" :class="emailDraftFilter==='partial' ? 'bg-amber-500 text-white' : 'bg-white text-amber-700 border border-amber-200'" class="px-3 py-1 rounded text-xs">Partial ({{ filterCounts.partial }})</button>
+              <button @click="emailDraftFilter = 'enrolled_extra'" :class="emailDraftFilter==='enrolled_extra' ? 'bg-cyan-600 text-white' : 'bg-white text-cyan-700 border border-cyan-200'" class="px-3 py-1 rounded text-xs">Enrolled + Extra courses ({{ filterCounts.enrolled_extra }})</button>
+            </div>
+            <input v-model="emailSubject" type="text" placeholder="Subject" class="w-full px-3 py-2 border border-slate-200 rounded text-sm bg-white" />
+            <textarea v-model="emailBody" rows="6" placeholder="Body (plain text)" class="w-full px-3 py-2 border border-slate-200 rounded text-sm bg-white font-mono text-xs" />
+            <div class="flex flex-wrap items-center gap-2">
+              <button @click="openMailtoDraft" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 disabled:opacity-40" :disabled="!emailDraftRows.length">
+                Open Draft in Mail Client
+              </button>
+              <span class="text-xs text-slate-500 ml-2">Recipients: {{ emailDraftRows.length }} student(s)</span>
+            </div>
+          </div>
+          <div v-else class="text-sm text-slate-500">No students match the selected filter.</div>
+        </div>
       </div>
 
       <!-- Progress bar -->
@@ -846,16 +1274,17 @@ const downloadReport = async () => {
       </div>
 
       <!-- Exam Results -->
-      <div v-if="gradePreview && compareResults" class="space-y-4 mt-4 pt-4 border-t border-slate-200">
-        <div class="flex items-center flex-wrap gap-2">
-          <h2 class="font-semibold text-slate-900">Exam Results</h2>
-          <span class="text-xs px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 font-medium">{{ examLevel }}</span>
-          <div class="inline-flex rounded-lg border border-slate-200 overflow-hidden">
-            <button @click="selectedProgramme = 'DIB-ODL'" :class="examLevel==='UG' ? 'bg-blue-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'" class="px-4 py-2 text-sm">Undergraduate</button>
-            <button @click="selectedProgramme = 'MBA-ODL'" :class="examLevel==='PG' ? 'bg-blue-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'" class="px-4 py-2 text-sm">Postgraduate</button>
+      <div v-if="gradePreview && compareResults" id="section-exam" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+        <div class="bg-slate-900 px-4 py-2.5 flex items-center flex-wrap gap-2">
+          <h2 class="font-semibold text-white">Exam Results</h2>
+          <span class="text-xs px-2 py-0.5 rounded bg-white/15 text-white font-medium">{{ examLevel }}</span>
+          <div class="inline-flex rounded-lg border border-white/30 overflow-hidden">
+            <button @click="selectedProgramme = 'DIB-ODL'" :class="examLevel==='UG' ? 'bg-white text-slate-900 font-medium' : 'bg-transparent text-white hover:bg-white/10'" class="px-4 py-2 text-sm">Undergraduate</button>
+            <button @click="selectedProgramme = 'MBA-ODL'" :class="examLevel==='PG' ? 'bg-white text-slate-900 font-medium' : 'bg-transparent text-white hover:bg-white/10'" class="px-4 py-2 text-sm">Postgraduate</button>
           </div>
-          <span class="ml-auto text-xs text-slate-500">{{ gradePreview.summary?.session || '' }} · {{ gradePreview.summary?.program || '' }} · {{ gradePreview.summary?.students ?? 0 }} student(s) with grades</span>
+          <span class="ml-auto text-xs text-slate-300">{{ gradePreview.summary?.session || '' }} · {{ gradePreview.summary?.program || '' }} · {{ gradePreview.summary?.students ?? 0 }} student(s) with grades</span>
         </div>
+        <div class="p-4 space-y-4 bg-white">
 
         <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           <div class="bg-indigo-100 border border-indigo-300 rounded-lg p-3"><div class="text-xs font-medium text-indigo-700">Students with Grades</div><div class="text-lg font-semibold text-indigo-900">{{ gradePreview.summary?.students ?? 0 }}</div></div>
@@ -968,10 +1397,17 @@ const downloadReport = async () => {
         <div v-else class="text-sm text-slate-500">No students match this filter.</div>
         <div class="text-xs text-slate-500">Showing {{ filteredExamRows.length }} of {{ examRows.length }}. Green = pass, red = fail (F). "No Result Yet" = student in plan/TCMS without grades. "Extra" = in grade file but not in plan/TCMS.</div>
 
-        <!-- DBA Programme Progress (University-style transcript) -->
-        <div v-if="selectedProgramme === 'DBA-ODL' && gradePreview" class="space-y-6 mt-4 pt-4 border-t border-slate-200">
-          <h3 class="font-semibold text-slate-900">DBA Programme Progress</h3>
-          <div v-for="s in gradePreview.students" :key="s.matrix_no" class="bg-white border border-#99CCFF rounded overflow-hidden text-[12px] font-sans">
+        </div>
+      </div>
+
+      <!-- DBA Programme Progress (University-style transcript) -->
+      <div v-if="selectedProgramme === 'DBA-ODL' && gradePreview" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+          <div class="bg-slate-900 px-4 py-4">
+            <h3 class="font-semibold text-white">DBA Programme Progress</h3>
+          </div>
+          <div class="p-4 space-y-6 bg-white">
+          <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
+          <div v-for="s in progressStudents" :key="s.matrix_no" class="bg-white border border-#99CCFF rounded overflow-hidden text-[12px] font-sans">
             <!-- Student header with collapse toggle -->
             <div class="bg-#99CCFF border-b border-#99CCFF px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-#88BBEE" @click="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]">
               <div class="min-w-0 flex-1">
@@ -985,7 +1421,13 @@ const downloadReport = async () => {
                   <span class="mx-1">|</span>
                   Remaining: {{ dbaRemainingCredits(s) }} cr
                 </div>
+                <div class="text-[11px] text-slate-700">
+                  Courses Passed: {{ dbaCourseCounts(s).passed }}
+                  <span class="mx-1">|</span>
+                  Courses Remaining: {{ dbaCourseCounts(s).remaining }}
+                </div>
               </div>
+              <button v-if="intakeOverrides[s.matrix_no] && Object.keys(intakeOverrides[s.matrix_no]).length" @click.stop="resetIntakeOverrides(s.matrix_no)" class="px-2 py-1 rounded bg-red-600 hover:bg-red-700 transition-colors flex-shrink-0 text-[11px] font-semibold text-white shadow-sm" title="Clear manual intake assignments for this student">Reset intake</button>
               <button class="p-1 rounded hover:bg-white/50 transition-colors flex-shrink-0" @click.stop="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]" :title="dbaCollapsed[s.matrix_no] ? 'Expand' : 'Collapse'">
                 <svg class="w-4 h-4 text-slate-600" :class="{ 'rotate-180': dbaCollapsed[s.matrix_no] }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
@@ -994,14 +1436,24 @@ const downloadReport = async () => {
             </div>
             <div v-show="!dbaCollapsed[s.matrix_no]" class="overflow-x-auto">
               <table class="w-full border-collapse text-[12px]" style="table-layout: fixed;">
+                <colgroup>
+                  <col style="width: 3%;" />
+                  <col style="width: 18%;" />
+                  <col style="width: 27%;" />
+                  <col style="width: 14%;" />
+                  <col style="width: 7%;" />
+                  <col style="width: 12%;" />
+                  <col style="width: 19%;" />
+                </colgroup>
                 <thead>
                   <tr class="style1" style="height: 17px; background-color: #99CCFF;">
-                    <th class="px-2 py-1 border border-slate-300 text-left w-8" style="font-weight: bold; font-size: 11px;">No.</th>
+                    <th class="px-2 py-1 border border-slate-300 text-left" style="font-weight: bold; font-size: 11px;">No.</th>
                     <th class="px-2 py-1 border border-slate-300 text-left" style="font-weight: bold; font-size: 11px;">Code</th>
                     <th class="px-2 py-1 border border-slate-300 text-left" style="font-weight: bold; font-size: 11px;">Course</th>
-                    <th class="px-2 py-1 border border-slate-300 text-center w-16" style="font-weight: bold; font-size: 11px;">Credit</th>
-                    <th class="px-2 py-1 border border-slate-300 text-center w-24" style="font-weight: bold; font-size: 11px;">Grade</th>
-                    <th class="px-2 py-1 border border-slate-300 text-center w-28" style="font-weight: bold; font-size: 11px;">Status</th>
+                    <th class="px-2 py-1 border border-slate-300 text-center" style="font-weight: bold; font-size: 11px;">Suggested Intake</th>
+                    <th class="px-2 py-1 border border-slate-300 text-center" style="font-weight: bold; font-size: 11px;">Credit</th>
+                    <th class="px-2 py-1 border border-slate-300 text-center" style="font-weight: bold; font-size: 11px;">Grade</th>
+                    <th class="px-2 py-1 border border-slate-300 text-center" style="font-weight: bold; font-size: 11px;">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1009,6 +1461,23 @@ const downloadReport = async () => {
                     <td class="px-2 py-1 border border-slate-300 text-slate-600 text-center text-[11px]">{{ idx + 1 }}</td>
                     <td class="px-2 py-1 border border-slate-300 text-left font-medium text-[11px]">{{ m.code }}</td>
                     <td class="px-2 py-1 border border-slate-300 text-left text-[11px]">{{ m.name }}</td>
+                    <td class="px-2 py-1 border border-slate-300 text-center text-[11px]">
+                      <template v-if="suggestedMap[s.matrix_no]?.[m.code]">
+                        <select
+                          :value="intakeOverrides[s.matrix_no]?.[m.code] || ''"
+                          @change="onIntakeOverride(s.matrix_no, m.code, $event)"
+                          class="w-full bg-white border px-1.5 py-0.5 text-[11px] leading-tight"
+                          :class="intakeOverloaded(s.matrix_no, m.code) ? 'border-red-500 text-red-700 font-bold' : 'border-slate-300'"
+                          :title="intakePrereqWarning(s, m.code) || 'Select a different intake for this subject (overrides the suggestion)'"
+                        >
+                          <option value="" :selected="!intakeOverrides[s.matrix_no]?.[m.code]">{{ autoSuggestedMap[s.matrix_no]?.[m.code] || '—' }}</option>
+                          <option v-for="opt in intakeOptionsFor(s.matrix_no, m.code)" :key="opt" :value="opt" :selected="intakeOverrides[s.matrix_no]?.[m.code] === opt">{{ opt }}</option>
+                        </select>
+                        <div v-if="intakeOverloaded(s.matrix_no, m.code)" class="text-[9px] font-bold text-red-600">⚠ {{ intakeTotalsMap[s.matrix_no]?.[suggestedMap[s.matrix_no][m.code]] }}/{{ TERM_CREDIT_CAP }} cr</div>
+                        <div v-if="intakePrereqWarning(s, m.code)" class="text-[9px] font-bold text-red-600" :title="intakePrereqWarning(s, m.code)">⚠ prerequisite</div>
+                      </template>
+                      <span v-else>—</span>
+                    </td>
                     <td class="px-2 py-1 border border-slate-300 text-center text-[11px]">{{ m.credits }}</td>
                     <td class="px-2 py-1 border border-slate-300 text-center">
                       <span v-if="studentGrade(s, m.code)" class="font-medium text-[11px]">{{ studentGrade(s, m.code) }}</span>
@@ -1024,28 +1493,157 @@ const downloadReport = async () => {
                 </tbody>
                 <tfoot>
                   <tr class="style1" style="background-color: #F0F8FF; height: 17px;">
-                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="3">TOTAL</td>
+                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="4">TOTAL</td>
                     <td class="px-2 py-1 border border-slate-300 text-center font-bold text-[11px]">80</td>
                     <td class="px-2 py-1 border border-slate-300"></td>
                     <td class="px-2 py-1 border border-slate-300"></td>
                   </tr>
                   <tr class="style1" style="background-color: #F0F8FF; height: 17px;">
-                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="3">Credits Passed</td>
+                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="4">Credits Passed</td>
                     <td class="px-2 py-1 border border-slate-300 text-center font-bold text-emerald-700 text-[11px]">{{ dbaPassedCredits(s) }}</td>
                     <td class="px-2 py-1 border border-slate-300"></td>
                     <td class="px-2 py-1 border border-slate-300"></td>
                   </tr>
                   <tr class="style1" style="background-color: #F0F8FF; height: 17px;">
-                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="3">Credits Remaining</td>
+                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="4">Credits Remaining</td>
                     <td class="px-2 py-1 border border-slate-300 text-center font-bold text-red-700 text-[11px]">{{ dbaRemainingCredits(s) }}</td>
                     <td class="px-2 py-1 border border-slate-300"></td>
                     <td class="px-2 py-1 border border-slate-300"></td>
                   </tr>
+                  <tr class="style1" style="background-color: #F0F8FF; height: 17px;">
+                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="4">Courses Passed</td>
+                    <td class="px-2 py-1 border border-slate-300 text-center font-bold text-emerald-700 text-[11px]">{{ dbaCourseCounts(s).passed }}</td>
+                    <td class="px-2 py-1 border border-slate-300"></td>
+                    <td class="px-2 py-1 border border-slate-300"></td>
+                  </tr>
+                  <tr class="style1" style="background-color: #F0F8FF; height: 17px;">
+                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="4">Courses Remaining</td>
+                    <td class="px-2 py-1 border border-slate-300 text-center font-bold text-red-700 text-[11px]">{{ dbaCourseCounts(s).remaining }}</td>
+                    <td class="px-2 py-1 border border-slate-300"></td>
+                    <td class="px-2 py-1 border border-slate-300"></td>
+                  </tr>
                   <tr class="style1" style="background-color: #99CCFF; height: 17px;">
-                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="6">TOTAL CREDIT PASS : {{ dbaPassedCredits(s) }} — COMPLETE</td>
+                    <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="5">TOTAL CREDIT PASS : {{ dbaPassedCredits(s) }}</td>
+                    <td class="px-2 py-1 border border-slate-300 border-r-0 text-right font-bold text-[11px]">GRADUATION STATUS</td>
+                    <td class="px-2 py-1 border border-slate-300 border-l-0 text-center">
+                      <span v-if="dbaRemainingCredits(s) === 0" class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-300">COMPLETE</span>
+                      <span v-else class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-300">INCOMPLETE</span>
+                    </td>
                   </tr>
                 </tfoot>
               </table>
+            </div>
+          </div>
+          </div>
+        </div>
+
+      <!-- Study Plan -->
+      <div v-if="gradePreview && subjectsMeta.length" id="section-study-plan" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+        <div class="bg-slate-900 px-4 py-4 flex items-center gap-2">
+          <h2 class="font-semibold text-white">Study Plan</h2>
+          <span class="ml-auto text-xs text-slate-300">{{ progressStudents.length }} student(s) · {{ studyModules.length }} subject(s) in plan</span>
+        </div>
+        <div class="p-4 space-y-4 bg-white">
+          <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
+          <div v-for="s in progressStudents" :key="s.matrix_no" class="bg-white border border-#99CCFF rounded overflow-hidden text-[12px] font-sans">
+            <div class="bg-#99CCFF border-b border-#99CCFF px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-#88BBEE" @click="studyCollapsed[s.matrix_no] = !studyCollapsed[s.matrix_no]">
+              <div class="min-w-0 flex-1">
+                <div class="font-semibold text-slate-900 text-sm truncate">{{ s.matrix_no }} — {{ s.full_name || '-' }}</div>
+                <div class="text-[11px] text-slate-700">{{ selectedProgramme || 'Programme' }} Study Plan</div>
+              </div>
+              <div class="text-right whitespace-nowrap flex-shrink-0">
+                <div class="text-[11px] font-medium text-slate-900">Remaining: {{ programmeProgress(s, studyModules).remainingCredits }} cr</div>
+                <div class="text-[11px] text-slate-700">Courses Remaining: {{ programmeProgress(s, studyModules).remaining.length }}</div>
+              </div>
+              <button class="px-2.5 py-1 bg-blue-900 text-white rounded text-[11px] hover:bg-blue-800 flex-shrink-0 disabled:opacity-40" @click.stop="downloadStudyPlanPdf(s)" :disabled="studyPdfBusy === s.matrix_no">{{ studyPdfBusy === s.matrix_no ? 'Generating...' : 'Download PDF' }}</button>
+              <svg class="w-4 h-4 text-slate-600 flex-shrink-0 transition-transform" :class="{ 'rotate-180': studyCollapsed[s.matrix_no] }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+            <div v-show="studyCollapsed[s.matrix_no]" class="p-3">
+              <template v-for="plan in [buildStudyPlan(s)]" :key="'plan'">
+                <div style="width: 676px; max-width: 100%; margin: 0 auto; font-family: sans-serif; color: #000;">
+                  <div class="text-center font-bold" style="font-size: 15px;">Study Plan</div>
+                  <div class="flex justify-between items-start" style="font-size: 11px; margin-top: 8px;">
+                    <div>
+                      <div>NAME : {{ (s.full_name || '-').toUpperCase() }}</div>
+                      <div>PROGRAMME : {{ selectedProgramme || '-' }}</div>
+                    </div>
+                    <div>ID : {{ s.matrix_no }}</div>
+                  </div>
+                  <div class="overflow-x-auto" style="margin-top: 8px;">
+                    <table style="width: 676px; border-collapse: collapse; table-layout: fixed; font-size: 10px; color: #000; background: #fff;">
+                      <colgroup>
+                        <col style="width: 166px;" />
+                        <col style="width: 282px;" />
+                        <col style="width: 99px;" />
+                        <col style="width: 127px;" />
+                      </colgroup>
+                      <thead>
+                        <tr style="height: 34px; background-color: #D7D7D7;">
+                          <th style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">Course Code</th>
+                          <th style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">Course Name</th>
+                          <th style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">Credit Hour</th>
+                          <th style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">Pre-requisite (if any)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr style="height: 17px; background-color: #C0C0C0;">
+                          <td style="border-top: 1px solid #000; border-bottom: 1px solid #000; border-left: 1px solid #000; padding: 1px 4px;"></td>
+                          <td style="border-top: 1px solid #000; border-bottom: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">Course Completed</td>
+                          <td style="border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 1px 4px;"></td>
+                          <td style="border-top: 1px solid #000; border-bottom: 1px solid #000; border-right: 1px solid #000; padding: 1px 4px;"></td>
+                        </tr>
+                        <tr v-for="m in plan.completed" :key="'c-' + m.code" style="height: 17px; background-color: #fff;">
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; padding: 1px 4px;">{{ m.code }}</td>
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; padding: 1px 4px;">{{ m.name }}</td>
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; padding: 1px 4px;">{{ m.credits }}</td>
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; padding: 1px 4px;">{{ m.prereq || '' }}</td>
+                        </tr>
+                        <tr :style="{ height: '17px', backgroundColor: plan.terms.length ? '#fff' : '#C0C0C0' }">
+                          <td style="border: 1px solid #000; padding: 1px 4px;"></td>
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">Total</td>
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">{{ plan.completedTotal }}</td>
+                          <td style="border: 1px solid #000; padding: 1px 4px;"></td>
+                        </tr>
+                        <template v-for="(t, tIdx) in plan.terms" :key="t.label">
+                          <tr style="height: 17px; background-color: #C0C0C0;">
+                            <td style="border-top: 1px solid #000; border-bottom: 1px solid #000; border-left: 1px solid #000; padding: 1px 4px;"></td>
+                            <td style="border-top: 1px solid #000; border-bottom: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">{{ termHeading(t.label) }}</td>
+                            <td style="border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 1px 4px;"></td>
+                            <td style="border-top: 1px solid #000; border-bottom: 1px solid #000; border-right: 1px solid #000; padding: 1px 4px;"></td>
+                          </tr>
+                          <tr v-for="m in t.subjects" :key="t.label + '-' + m.code" style="height: 17px; background-color: #fff;">
+                            <td style="border: 1px solid #000; text-align: center; vertical-align: middle; padding: 1px 4px;">{{ m.code }}</td>
+                            <td style="border: 1px solid #000; text-align: center; vertical-align: middle; padding: 1px 4px;">{{ m.name }}</td>
+                            <td style="border: 1px solid #000; text-align: center; vertical-align: middle; padding: 1px 4px;">{{ m.credits }}</td>
+                            <td style="border: 1px solid #000; text-align: center; vertical-align: middle; padding: 1px 4px;">{{ m.prereq || '' }}</td>
+                          </tr>
+                          <tr :style="{ height: '17px', backgroundColor: tIdx === plan.terms.length - 1 ? '#C0C0C0' : '#fff' }">
+                            <td style="border: 1px solid #000; padding: 1px 4px;"></td>
+                            <td style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">Total</td>
+                            <td style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">{{ t.total }}</td>
+                            <td style="border: 1px solid #000; padding: 1px 4px;"></td>
+                          </tr>
+                        </template>
+                        <tr style="height: 18px; background-color: #C0C0C0;">
+                          <td style="border: 1px solid #000; padding: 1px 4px;"></td>
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">OVERALL TOTAL CREDITS</td>
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">{{ plan.overallTotal }}</td>
+                          <td style="border: 1px solid #000; padding: 1px 4px;"></td>
+                        </tr>
+                        <tr style="height: 18px; background-color: #C0C0C0;">
+                          <td style="border: 1px solid #000; padding: 1px 4px;"></td>
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">OVERALL REMAINING CREDITS</td>
+                          <td style="border: 1px solid #000; text-align: center; vertical-align: middle; font-weight: bold; padding: 1px 4px;">{{ plan.remainingTotal }}</td>
+                          <td style="border: 1px solid #000; padding: 1px 4px;"></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div style="font-size: 12px; margin-top: 12px; text-align: left;">This study plan is designed for you to follow through for on-time graduation. Your request to change this plan or failure to adhere to this plan may cause delay in your graduation.</div>
+                </div>
+              </template>
             </div>
           </div>
         </div>
