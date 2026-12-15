@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onBeforeUnmount, nextTick } from 'vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { usePageSectionsStore } from '../../../stores/pageSections'
 
@@ -23,6 +23,7 @@ const reporting = ref(false)
 
 // Email draft (mailto:)
 const emailDraftFilter = ref('not_enrolled')
+const emailSelectedIds = ref(new Set())
 const emailSubject = ref('Study Plan vs Enrollment — Action Required')
 const emailBody = computed(() => {
   switch (emailDraftFilter.value) {
@@ -64,12 +65,46 @@ Continuous Learning Centre`
 })
 
 // Rows for email draft, filtered by emailDraftFilter (only not_enrolled, partial, enrolled_extra)
+// Each row includes the student data plus an `issue` string describing the specific problem
 const emailDraftRows = computed(() => {
   if (!compareResults.value?.rows) return []
   const allowed = ['not_enrolled', 'partial', 'enrolled_extra']
   if (!allowed.includes(emailDraftFilter.value)) return []
-  return compareResults.value.rows.filter(r => rowStatus(r) === emailDraftFilter.value)
+  return compareResults.value.rows
+    .filter(r => rowStatus(r) === emailDraftFilter.value)
+    .map(r => {
+      let issue = ''
+      const st = rowStatus(r)
+      if (st === 'not_enrolled') issue = 'Not enrolled in TCMS (name absent from enrolment data)'
+      else if (st === 'partial') issue = `Missing ${r.planned_not_taken?.length ?? 0} planned subject(s): ${(r.planned_not_taken || []).join(', ') || '—'}`
+      else if (st === 'enrolled_extra') issue = `Extra subject(s) not in study plan: ${(r.taken_not_planned || []).join(', ') || '—'}`
+      return { ...r, issue }
+    })
 })
+
+// Currently selected students for the mailto (by student_id)
+const emailSelectedRows = computed(() => emailDraftRows.value.filter(r => emailSelectedIds.value.has(r.student_id)))
+
+const toggleEmailSelectAll = (checked) => {
+  if (checked) emailDraftRows.value.forEach(r => emailSelectedIds.value.add(r.student_id))
+  else emailSelectedIds.value.clear()
+}
+
+const toggleEmailSelectOne = (studentId, checked) => {
+  if (checked) emailSelectedIds.value.add(studentId)
+  else emailSelectedIds.value.delete(studentId)
+}
+
+// Clear selection when filter changes, then select all by default
+watch(emailDraftFilter, () => {
+  emailSelectedIds.value.clear()
+  nextTick(() => emailDraftRows.value.forEach(r => emailSelectedIds.value.add(r.student_id)))
+})
+
+// Also select all when emailDraftRows changes (e.g. initial load)
+watch(emailDraftRows, (rows) => {
+  if (rows.length) rows.forEach(r => emailSelectedIds.value.add(r.student_id))
+}, { immediate: true })
 
 // Grade / exam results
 const gradeFiles = ref([])
@@ -974,9 +1009,9 @@ const downloadReport = async () => {
   }
 }
 
-// Open mailto: draft for filtered comparison students
+// Open mailto: draft for selected students in the current filter
 const openMailtoDraft = () => {
-  const rows = emailDraftRows.value
+  const rows = emailSelectedRows.value
   if (!rows.length) return
   const emails = rows.map(r => `${r.student_id}@student.newinti.edu.my`).join(',')
   const subject = encodeURIComponent(emailSubject.value.trim() || 'Study Plan vs Enrollment')
@@ -1244,7 +1279,7 @@ const openMailtoDraft = () => {
         <div class="p-4 space-y-4 bg-white">
           <div v-if="emailDraftRows.length" class="space-y-3">
             <div class="text-sm text-slate-600">
-              Select a status group, edit the subject/body, then click to open a draft in your default mail client (Outlook Web/Desktop). Recipients are the students in the selected status group. Review and send.
+              Select a status group, pick recipients, edit the subject/body, then click to open a draft in your default mail client (Outlook Web/Desktop). Review and send.
             </div>
             <!-- Status filter buttons (only the three actionable groups) -->
             <div class="flex flex-wrap items-center gap-2">
@@ -1252,13 +1287,39 @@ const openMailtoDraft = () => {
               <button @click="emailDraftFilter = 'partial'" :class="emailDraftFilter==='partial' ? 'bg-amber-500 text-white' : 'bg-white text-amber-700 border border-amber-200'" class="px-3 py-1 rounded text-xs">Partial ({{ filterCounts.partial }})</button>
               <button @click="emailDraftFilter = 'enrolled_extra'" :class="emailDraftFilter==='enrolled_extra' ? 'bg-cyan-600 text-white' : 'bg-white text-cyan-700 border border-cyan-200'" class="px-3 py-1 rounded text-xs">Enrolled + Extra courses ({{ filterCounts.enrolled_extra }})</button>
             </div>
+
+            <!-- Per-student selection panel -->
+            <details class="group border border-slate-200 rounded-lg bg-slate-100">
+              <summary class="flex items-center justify-between p-3 cursor-pointer list-none bg-slate-200 border-b border-slate-300 rounded-t-lg">
+                <span class="font-medium text-slate-900">Recipients ({{ emailSelectedRows.length }} / {{ emailDraftRows.length }} selected)</span>
+                <span class="text-xs text-slate-600">Click to expand</span>
+              </summary>
+              <div class="p-3 space-y-2 border-t border-slate-200 max-h-96 overflow-y-auto">
+                <div class="flex items-center gap-2 text-xs text-slate-600">
+                  <input type="checkbox" :checked="emailSelectedRows.length === emailDraftRows.length && emailDraftRows.length > 0" :indeterminate="emailSelectedRows.length > 0 && emailSelectedRows.length < emailDraftRows.length" @change="toggleEmailSelectAll($event.target.checked)" class="w-4 h-4 accent-indigo-600" />
+                  <label class="cursor-pointer">Select all / Deselect all</label>
+                </div>
+                <div v-for="s in emailDraftRows" :key="s.student_id" class="flex items-start gap-2 p-2 bg-white border border-slate-200 rounded">
+                  <input type="checkbox" :checked="emailSelectedIds.has(s.student_id)" @change="toggleEmailSelectOne(s.student_id, $event.target.checked)" class="w-4 h-4 mt-0.5 accent-indigo-600 flex-shrink-0" />
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 text-sm">
+                      <span class="font-bold text-slate-900 whitespace-nowrap">{{ s.student_id }}</span>
+                      <span class="font-bold text-slate-700 truncate">{{ s.student_name || '-' }}</span>
+                    </div>
+                    <div class="text-xs text-slate-600 mt-0.5">{{ s.issue }}</div>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <div class="font-bold text-slate-900 mb-1">Add a subject</div>
             <input v-model="emailSubject" type="text" placeholder="Subject" class="w-full px-3 py-2 border border-slate-200 rounded text-sm bg-white" />
-            <textarea v-model="emailBody" rows="6" placeholder="Body (plain text)" class="w-full px-3 py-2 border border-slate-200 rounded text-sm bg-white font-mono text-xs" />
+            <textarea v-model="emailBody" rows="10" placeholder="Body (plain text)" class="w-full px-3 py-2 border border-slate-200 rounded text-sm bg-white font-mono text-xs" />
             <div class="flex flex-wrap items-center gap-2">
-              <button @click="openMailtoDraft" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 disabled:opacity-40" :disabled="!emailDraftRows.length">
+              <button @click="openMailtoDraft" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 disabled:opacity-40" :disabled="!emailSelectedRows.length">
                 Open Draft in Mail Client
               </button>
-              <span class="text-xs text-slate-500 ml-2">Recipients: {{ emailDraftRows.length }} student(s)</span>
+              <span class="text-xs text-slate-500 ml-2">Recipients: {{ emailSelectedRows.length }} student(s)</span>
             </div>
           </div>
           <div v-else class="text-sm text-slate-500">No students match the selected filter.</div>
@@ -1409,7 +1470,7 @@ const openMailtoDraft = () => {
           <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
           <div v-for="s in progressStudents" :key="s.matrix_no" class="bg-white border border-#99CCFF rounded overflow-hidden text-[12px] font-sans">
             <!-- Student header with collapse toggle -->
-            <div class="bg-#99CCFF border-b border-#99CCFF px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-#88BBEE" @click="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]">
+            <div class="bg-#99CCFF border-b border-#99CCFF px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-#77AADE" @click="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]">
               <div class="min-w-0 flex-1">
                 <div class="font-semibold text-slate-900 text-sm truncate">{{ s.matrix_no }} — {{ s.full_name || '-' }}</div>
                 <div class="text-[11px] text-slate-700">DBA-ODL Programme</div>
@@ -1546,7 +1607,7 @@ const openMailtoDraft = () => {
         <div class="p-4 space-y-4 bg-white">
           <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
           <div v-for="s in progressStudents" :key="s.matrix_no" class="bg-white border border-#99CCFF rounded overflow-hidden text-[12px] font-sans">
-            <div class="bg-#99CCFF border-b border-#99CCFF px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-#88BBEE" @click="studyCollapsed[s.matrix_no] = !studyCollapsed[s.matrix_no]">
+            <div class="bg-#99CCFF border-b border-#99CCFF px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-#77AADE" @click="studyCollapsed[s.matrix_no] = !studyCollapsed[s.matrix_no]">
               <div class="min-w-0 flex-1">
                 <div class="font-semibold text-slate-900 text-sm truncate">{{ s.matrix_no }} — {{ s.full_name || '-' }}</div>
                 <div class="text-[11px] text-slate-700">{{ selectedProgramme || 'Programme' }} Study Plan</div>
