@@ -1470,7 +1470,7 @@ const openMailtoDraft = () => {
           <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
           <div v-for="s in progressStudents" :key="s.matrix_no" class="bg-white border border-#99CCFF rounded overflow-hidden text-[12px] font-sans">
             <!-- Student header with collapse toggle -->
-            <div class="bg-#99CCFF border-b border-#99CCFF px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-#77AADE" @click="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]">
+            <div class="bg-slate-100 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-200" @click="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]">
               <div class="min-w-0 flex-1">
                 <div class="font-semibold text-slate-900 text-sm truncate">{{ s.matrix_no }} — {{ s.full_name || '-' }}</div>
                 <div class="text-[11px] text-slate-700">DBA-ODL Programme</div>
@@ -1607,7 +1607,7 @@ const openMailtoDraft = () => {
         <div class="p-4 space-y-4 bg-white">
           <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
           <div v-for="s in progressStudents" :key="s.matrix_no" class="bg-white border border-#99CCFF rounded overflow-hidden text-[12px] font-sans">
-            <div class="bg-#99CCFF border-b border-#99CCFF px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-#77AADE" @click="studyCollapsed[s.matrix_no] = !studyCollapsed[s.matrix_no]">
+            <div class="bg-slate-100 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-200" @click="studyCollapsed[s.matrix_no] = !studyCollapsed[s.matrix_no]">
               <div class="min-w-0 flex-1">
                 <div class="font-semibold text-slate-900 text-sm truncate">{{ s.matrix_no }} — {{ s.full_name || '-' }}</div>
                 <div class="text-[11px] text-slate-700">{{ selectedProgramme || 'Programme' }} Study Plan</div>
