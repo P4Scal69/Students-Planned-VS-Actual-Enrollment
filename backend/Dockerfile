@@ -5,7 +5,7 @@ WORKDIR /var/www
 RUN apt-get update && apt-get install -y \
     git curl zip unzip libpng-dev libonig-dev libxml2-dev \
     libpq-dev libsqlite3-dev libzip-dev \
-    && docker-php-ext-install pdo pdo_mysql pdo_sqlite zip gd mbstring exif pcntl bcmath
+    && docker-php-ext-install pdo pdo_mysql pdo_pgsql pdo_sqlite zip gd mbstring exif pcntl bcmath
 
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
