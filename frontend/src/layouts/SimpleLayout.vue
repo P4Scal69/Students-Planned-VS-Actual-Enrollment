@@ -1,13 +1,17 @@
 <script setup>
-import { ref, computed } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
-import { Upload, Menu, ChevronLeft, ChevronRight } from '@lucide/vue'
+import { ref, computed, onMounted } from 'vue'
+import { RouterView, useRoute, useRouter } from 'vue-router'
+import { Upload, ChevronLeft, ChevronRight, LogOut, User } from '@lucide/vue'
 import { usePageSectionsStore } from '../stores/pageSections'
+import api from '../api/client'
 
+const router = useRouter()
 const collapsed = ref(false)
 const route = useRoute()
 const pageSections = usePageSectionsStore()
 const activeSection = ref('')
+const user = ref(null)
+const loading = ref(false)
 
 // Sidebar section list for the Data Import page. Visibility comes from
 // the pageSections store, so Step 3 sections (Exam Results, Programme
@@ -31,6 +35,36 @@ const nav = [
 ]
 
 const siteTitle = 'Plan vs Actual Comparison'
+
+const loadUser = async () => {
+  const token = localStorage.getItem('token')
+  if (!token) return
+  loading.value = true
+  try {
+    const res = await api.get('/me')
+    user.value = res.data.user
+  } catch {
+    localStorage.removeItem('token')
+    user.value = null
+    router.push('/login')
+  } finally {
+    loading.value = false
+  }
+}
+
+const logout = async () => {
+  loading.value = true
+  try {
+    await api.post('/logout').catch(() => {})
+  } finally {
+    localStorage.removeItem('token')
+    user.value = null
+    loading.value = false
+    router.push('/login')
+  }
+}
+
+onMounted(loadUser)
 </script>
 
 <template>
@@ -80,6 +114,31 @@ const siteTitle = 'Plan vs Actual Comparison'
           </button>
         </div>
       </nav>
+
+      <!-- Account & logout -->
+      <div class="p-1 space-y-0.5 shrink-0">
+        <div v-if="!collapsed" class="px-3 pt-2 pb-3 border-t border-slate-800">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-white text-xs font-medium">
+              {{ user.value?.name?.charAt(0) || 'A' }}
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-medium text-slate-200 truncate">{{ user.value?.name || 'User' }}</div>
+              <div class="text-xs text-slate-400 truncate">{{ user.value?.email || '' }}</div>
+            </div>
+          </div>
+        </div>
+        <button
+          @click="logout"
+          :disabled="loading"
+          class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800 hover:text-white transition-colors disabled:opacity-50"
+          :title="loading ? 'Signing out...' : 'Logout'"
+        >
+          <LogOut class="w-4 h-4" />
+          <span v-if="!collapsed">Logout</span>
+          <span v-if="collapsed && loading">Signing out...</span>
+        </button>
+      </div>
     </aside>
 
     <!-- Main Content -->
@@ -87,7 +146,7 @@ const siteTitle = 'Plan vs Actual Comparison'
       <main class="flex-1 p-4 lg:p-6 overflow-y-auto">
         <RouterView />
       </main>
-    
+
           <footer class="px-4 lg:px-6 py-8 flex items-center gap-4 text-xs" style="background: linear-gradient(to right, #2f72dc, #2f72dc); color: #eff2f3;">
         <div class="flex-1">
           Persiaran Perdana BBN Putra Nilai,<br />
@@ -96,7 +155,7 @@ const siteTitle = 'Plan vs Actual Comparison'
         </div>
         <div class="text-center font-medium">&copy;COPYRIGHT - CONTINUOUS LEARNING CENTRE 2026</div>
         <div class="flex-1 flex justify-end">
-         
+          
         </div>
 
       </footer>
@@ -111,4 +170,3 @@ const siteTitle = 'Plan vs Actual Comparison'
   color: #fff;
 }
 </style>
-

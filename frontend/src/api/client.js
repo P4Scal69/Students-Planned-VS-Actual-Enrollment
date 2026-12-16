@@ -8,4 +8,24 @@ const api = axios.create({
   },
 })
 
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    if (error.response && error.response.status === 401) {
+      localStorage.removeItem('token')
+      const { default: router } = await import('../router')
+      router.push('/login')
+    }
+    return Promise.reject(error)
+  },
+)
+
 export default api
