@@ -11,6 +11,5 @@ RUN npm run build
 EXPOSE 5173
 
 ENV NODE_ENV=production
-ENV HOST=0.0.0.0
 
-CMD ["npm", "run", "preview"]
+CMD npx serve dist -l $PORT
