@@ -73,7 +73,7 @@ const login = async (event) => {
         </div>
         <div class="relative">
           <label class="block text-sm font-medium text-slate-200 mb-1">Password</label>
-          <input
+          <input>
             v-model="password"
             :type="showPassword ? 'text' : 'password'"
             required
