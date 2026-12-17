@@ -6,7 +6,6 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 class ProductionSeeder extends Seeder
 {
@@ -15,7 +14,7 @@ class ProductionSeeder extends Seeder
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
         Role::firstOrCreate(['name' => 'student']);
 
-        $password = Str::random(16);
+        $password = 'Admin123';
 
         $admin = User::updateOrCreate(
             ['email' => 'admin001@newinti.edu.my'],
@@ -36,7 +35,6 @@ class ProductionSeeder extends Seeder
             $admin->name,
             $admin->email,
         ));
-        $this->command?->warn(sprintf('Generated admin password: %s', $password));
-        $this->command?->warn('Save this password — it will not be shown again.');
+        $this->command?->info('Fixed admin password: Admin123');
     }
 }
