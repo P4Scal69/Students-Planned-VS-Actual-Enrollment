@@ -50,54 +50,38 @@ const login = async (event) => {
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-slate-50 px-4 sm:px-6 lg:px-8">
-    <div class="max-w-md w-full bg-white border border-slate-200 rounded-xl shadow-sm p-8 sm:p-10">
-      <div class="mb-8 text-center">
-        <h1 class="text-2xl font-bold text-slate-900">Sign in</h1>
-        <p class="text-sm text-slate-500 mt-2">Continuous Learning Centre — TCMS</p>
-      </div>
-
-      <form @submit="login" class="space-y-5">
+  <div
+    class="min-h-screen flex items-center justify-center bg-cover bg-center bg-no-repeat px-4 relative"
+    style="background-image: url('/login-bg.png')"
+  >
+    <div class="absolute inset-0 bg-slate-900/40"></div>
+    <div class="relative w-full max-w-md bg-blue-950 rounded-none shadow-sm border border-blue-900 p-8">
+      <img src="/INTI-logo.png" alt="INTI International University logo" class="h-30 mb-4 object-contain" />
+      <h1 class="text-2xl font-semibold text-white text-left">INTI Study Plan Login</h1>
+      <p class="text-sm text-blue-100 mt-1 mb-6 text-left">Student Academic Planning & Enrolment Management System</p>
+      <form @submit="login" class="space-y-4">
         <div>
-          <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email</label>
-          <input
-            id="email"
-            v-model="email"
-            type="email"
-            placeholder="you@newinti.edu.my"
-            class="w-full px-3 py-2 rounded-md border border-slate-300 text-slate-900 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors"
-            :class="{ 'border-red-500 focus:ring-red-500 focus:border-red-500': errors.email }"
-          />
-          <p v-if="errors.email" class="mt-1 text-xs text-red-600">{{ errors.email }}</p>
+          <label class="block text-sm font-medium text-slate-200 mb-1">Email</label>
+          <input v-model="email" type="email" required
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            placeholder="admin001@newinti.edu.my" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-200 mb-1">Password</label>
+          <input v-model="password" type="password" required
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            placeholder="password" />
         </div>
 
-        <div>
-          <label for="password" class="block text-sm font-medium text-slate-700 mb-1">Password</label>
-          <input
-            id="password"
-            v-model="password"
-            type="password"
-            placeholder="••••••••"
-            class="w-full px-3 py-2 rounded-md border border-slate-300 text-slate-900 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-colors"
-            :class="{ 'border-red-500 focus:ring-red-500 focus:border-red-500': errors.password }"
-          />
-          <p v-if="errors.password" class="mt-1 text-xs text-red-600">{{ errors.password }}</p>
+        <div v-if="error" class="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+          {{ error }}
         </div>
 
-        <p v-if="error" class="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-md border border-red-100">{{ error }}</p>
-
-        <button
-          type="submit"
-          :disabled="loading || hasErrors"
-          class="w-full flex justify-center py-2.5 rounded-md text-sm font-semibold text-white bg-slate-800 hover:bg-slate-900 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-slate-800 focus:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
-        >
+        <button type="submit" :disabled="loading"
+          class="w-full bg-blue-900 hover:bg-red-600 text-white font-medium rounded-lg px-4 py-2.5 disabled:opacity-60 hover:ring-2 hover:ring-white hover:ring-offset-2 hover:ring-offset-red-600">
           {{ loading ? 'Signing in...' : 'Sign in' }}
         </button>
       </form>
-
-      <p class="mt-8 text-center text-sm text-slate-500">
-        Admin: <strong>admin001@newinti.edu.my</strong>
-      </p>
     </div>
   </div>
 </template>
