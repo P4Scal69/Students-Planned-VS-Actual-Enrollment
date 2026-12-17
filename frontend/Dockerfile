@@ -5,8 +5,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install
 
+ARG CACHEBUST=2
 COPY . .
-RUN npm run build
+ENV BUILD_DATE=2026-12-17T04:32:00Z
+RUN echo "Cache bust: $CACHEBUST" && npm run build
 
 EXPOSE 8080
 
