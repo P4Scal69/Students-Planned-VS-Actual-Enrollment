@@ -7,6 +7,9 @@ export default defineConfig({
   optimizeDeps: {
     include: ['exceljs'],
   },
+  preview: {
+    allowedHosts: ['studyplan-vs-actual.up.railway.app', 'localhost'],
+  },
   server: {
     port: 5173,
     proxy: {
