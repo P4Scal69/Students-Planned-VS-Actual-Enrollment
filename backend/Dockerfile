@@ -5,6 +5,7 @@ WORKDIR /var/www
 RUN apt-get update && apt-get install -y \
     git curl zip unzip libpng-dev libonig-dev libxml2-dev \
     libpq-dev libsqlite3-dev libzip-dev \
+    nodejs npm \
     && docker-php-ext-install pdo pdo_mysql pdo_pgsql pdo_sqlite zip gd mbstring exif pcntl bcmath
 
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
@@ -17,6 +18,9 @@ RUN cp .env.example .env 2>/dev/null || true && \
     mkdir -p bootstrap/cache storage/framework/cache storage/framework/sessions storage/framework/views storage/logs && \
     chmod -R 777 bootstrap/cache storage && \
     touch database/database.sqlite 2>/dev/null || true
+
+# Build frontend
+RUN cd frontend && npm install --legacy-peer-deps && npm run build && cp -r dist/* ../public/
 
 RUN composer install --no-dev --optimize-autoloader
 
