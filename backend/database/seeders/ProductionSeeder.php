@@ -17,14 +17,16 @@ class ProductionSeeder extends Seeder
 
         $password = Str::random(16);
 
-        $admin = User::create([
-            'role_id' => $adminRole->id,
-            'username' => 'admin001',
-            'name' => 'Admin Staff',
-            'email' => 'admin001@newinti.edu.my',
-            'password' => Hash::make($password),
-            'status' => 'active',
-        ]);
+        $admin = User::updateOrCreate(
+            ['email' => 'admin001@newinti.edu.my'],
+            [
+                'role_id' => $adminRole->id,
+                'username' => 'admin001',
+                'name' => 'Admin Staff',
+                'password' => Hash::make($password),
+                'status' => 'active',
+            ]
+        );
 
         $this->command?->info('Production seeding complete.');
         $this->command?->info('Created role: admin');
