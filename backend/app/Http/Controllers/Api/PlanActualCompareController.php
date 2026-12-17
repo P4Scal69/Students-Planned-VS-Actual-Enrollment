@@ -80,7 +80,7 @@ class PlanActualCompareController extends Controller
                 return response()->json(['students' => [], 'summary' => [], 'error' => 'Actual file: ' . $actual['error']], 400);
             }
 
-            $comparison = $this->computeComparison($plan['students'], $actual['students']);
+            $comparison = $this->computeComparison($plan['students'], $actual['students'], $plan['subjects_meta'] ?? []);
 
             return response()->json(array_merge($comparison, [
                 'plan_summary' => $plan['summary'],
@@ -765,8 +765,16 @@ class PlanActualCompareController extends Controller
         ];
     }
 
-    private function computeComparison(array $planStudents, array $actualStudents): array
+    private function computeComparison(array $planStudents, array $actualStudents, array $subjectsMeta = []): array
     {
+        // Build credit lookup from subjects_meta
+        $creditByCode = [];
+        foreach ($subjectsMeta as $sm) {
+            $code = $sm['code'] ?? '';
+            if ($code !== '' && isset($sm['credits']) && $sm['credits'] !== null) {
+                $creditByCode[strtoupper(preg_replace('/\s+/', '', $code))] = (int)$sm['credits'];
+            }
+        }
         $planById = [];
         foreach ($planStudents as $s) {
             $planById[$s['matrix_no']] = $s;
@@ -835,12 +843,19 @@ class PlanActualCompareController extends Controller
                 }
             }
 
+            $plannedWithCredits = array_map(function ($subj) use ($creditByCode) {
+                $normCode = strtoupper(preg_replace('/\s+/', '', $subj['code']));
+                return array_merge($subj, [
+                    'credits' => $creditByCode[$normCode] ?? 0,
+                ]);
+            }, $p ? $p['planned'] : []);
+
             $rows[] = [
                 'student_id' => $id,
                 'student_name' => ($a ? ($a['full_name'] ?? '') : ($p ? ($p['full_name'] ?? '') : '')),
                 'in_plan' => $p !== null,
                 'in_actual' => $a !== null,
-                'planned' => array_values($p ? $p['planned'] : []),
+                'planned' => array_values($plannedWithCredits),
                 'taken' => array_values($a ? $a['taken'] : []),
                 'matched' => array_values($matched),
                 'planned_not_taken' => array_values($plannedNotTaken),

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Upload, ChevronLeft, ChevronRight, LogOut, User } from '@lucide/vue'
+import { Upload, ChevronLeft, ChevronRight, LogOut, User, Settings, Lock } from '@lucide/vue'
 import { usePageSectionsStore } from '../stores/pageSections'
 import api from '../api/client'
 
@@ -33,6 +33,11 @@ const scrollToSection = (id) => {
 const nav = [
   { label: 'Data Import', to: '/imports', icon: Upload },
 ]
+
+const settingsNav = computed(() => [
+  { label: 'Change Password', to: '/change-password', icon: Settings },
+  ...(user.value?.role === 'admin' ? [{ label: 'User Management', to: '/admin/users-management', icon: Lock }] : []),
+])
 
 const siteTitle = 'Plan vs Actual Comparison'
 
@@ -124,10 +129,26 @@ onMounted(loadUser)
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium text-slate-200 truncate">{{ user.value?.name || 'User' }}</div>
-              <div class="text-xs text-slate-400 truncate">{{ user.value?.email || '' }}</div>
+              <div class="text-xs text-slate-400 truncate">{{ user.value?.username || user.value?.email || '' }}</div>
             </div>
           </div>
         </div>
+
+        <!-- Settings -->
+        <div v-if="!collapsed" class="px-3 py-2">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-2">Settings</div>
+          <router-link
+            v-for="item in settingsNav"
+            :key="item.label"
+            :to="item.to"
+            class="flex w-full items-center gap-3 px-3 py-2 rounded-lg text-left text-sm transition-colors"
+            :class="route.path === item.to ? 'bg-blue-700 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'"
+          >
+            <component :is="item.icon" class="w-5 h-5 shrink-0" />
+            <span>{{ item.label }}</span>
+          </router-link>
+        </div>
+
         <button
           @click="logout"
           :disabled="loading"

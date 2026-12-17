@@ -2,6 +2,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 import SimpleLayout from '../layouts/SimpleLayout.vue'
 import TcmsImportView from '../views/admin/enrolment/TcmsImportView.vue'
 import LoginView from '../views/auth/LoginView.vue'
+import ForgotPasswordView from '../views/auth/ForgotPasswordView.vue'
+import ChangePasswordView from '../views/auth/ChangePassword.vue'
+import AdminPasswordManagementView from '../views/auth/AdminPasswordManagement.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -13,6 +16,8 @@ const router = createRouter({
       children: [
         { path: '', redirect: '/imports' },
         { path: 'imports', name: 'imports', component: TcmsImportView, meta: { title: 'Plan vs Actual Comparison', requiresAuth: true } },
+        { path: 'change-password', name: 'change-password', component: ChangePasswordView, meta: { title: 'Change Password', requiresAuth: true } },
+        { path: 'admin/users-management', name: 'admin-users-management', component: AdminPasswordManagementView, meta: { title: 'User Management', requiresAuth: true, requiresAdmin: true } },
       ],
     },
     {
@@ -21,13 +26,20 @@ const router = createRouter({
       component: LoginView,
       meta: { title: 'Sign in' },
     },
+    {
+      path: '/forgot-password',
+      name: 'forgot-password',
+      component: ForgotPasswordView,
+      meta: { title: 'Forgot Password' },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/imports' },
   ],
 })
 
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
   const token = localStorage.getItem('token')
   const requiresAuth = to.matched.some((route) => route.meta.requiresAuth)
+  const requiresAdmin = to.matched.some((route) => route.meta.requiresAdmin)
 
   if (requiresAuth && !token) {
     return next('/login')
@@ -35,6 +47,21 @@ router.beforeEach((to, from, next) => {
 
   if (to.path === '/login' && token) {
     return next('/imports')
+  }
+
+  if (requiresAdmin && token) {
+    // Fetch user to check admin role
+    try {
+      const api = (await import('../api/client')).default
+      const res = await api.get('/me')
+      const role = res.data.user?.role
+      if (role !== 'admin') {
+        return next('/imports')
+      }
+    } catch {
+      localStorage.removeItem('token')
+      return next('/login')
+    }
   }
 
   next()

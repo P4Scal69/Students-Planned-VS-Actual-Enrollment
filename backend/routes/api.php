@@ -20,34 +20,21 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
 
-// Public routes — no authentication required
-Route::prefix('admin')->group(function () {
-    Route::post('/plan-actual/preview/plan', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'previewPlan']);
-    Route::post('/plan-actual/preview/actual', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'previewActual']);
-    Route::post('/plan-actual/compare', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'compare']);
-    Route::post('/grades/preview', [\App\Http\Controllers\Api\GradeAnalysisController::class, 'preview']);
-});
-
-Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/me', [AuthController::class, 'me']);
-    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('/change-password', [AuthController::class, 'changePassword']);
+        Route::post('/logout', [AuthController::class, 'logout']);
+        Route::get('/me', [AuthController::class, 'me']);
 
     Route::get('/user', function (Request $request) {
         return $request->user()->load('role', 'student');
     });
 
-    Route::middleware('role:student')->prefix('student')->group(function () {
-        Route::get('/report', [ReportController::class, 'studentSelfReport']);
-        Route::get('/enrolment/options', [StudentEnrolmentController::class, 'options']);
-        Route::get('/enrolment', [StudentEnrolmentController::class, 'show']);
-        Route::post('/enrolment/add', [StudentEnrolmentController::class, 'add']);
-        Route::post('/enrolment/drop', [StudentEnrolmentController::class, 'drop']);
-        Route::post('/enrolment/confirm', [StudentEnrolmentController::class, 'confirm']);
-        Route::get('/project-submission', [ProjectSubmissionController::class, 'studentShow']);
-        Route::post('/project-submission', [ProjectSubmissionController::class, 'studentStore']);
-    });
-
     Route::middleware('role:admin')->prefix('admin')->group(function () {
+        Route::post('/plan-actual/preview/plan', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'previewPlan']);
+        Route::post('/plan-actual/preview/actual', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'previewActual']);
+        Route::post('/plan-actual/compare', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'compare']);
+        Route::post('/grades/preview', [\App\Http\Controllers\Api\GradeAnalysisController::class, 'preview']);
+
         Route::get('/dashboard', [DashboardController::class, 'index']);
         Route::get('/students/options', [StudentController::class, 'options']);
         Route::patch('/students/{student}/deactivate', [StudentController::class, 'deactivate']);
@@ -103,6 +90,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::get('/users/options', [UserManagementController::class, 'options']);
         Route::patch('/users/{user}/toggle-status', [UserManagementController::class, 'toggleStatus']);
+        Route::post('/users/{user}/reset-password', [AuthController::class, 'resetUserPassword']);
         Route::apiResource('users', UserManagementController::class)->except(['show']);
 
         Route::get('/imports', [\App\Http\Controllers\Api\TcmsImportController::class, 'index']);
@@ -119,4 +107,3 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/study-plan-import', [\App\Http\Controllers\Api\StudyPlanImportController::class, 'import']);
     });
 });
-

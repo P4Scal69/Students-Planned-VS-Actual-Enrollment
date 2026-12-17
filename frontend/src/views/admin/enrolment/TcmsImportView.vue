@@ -775,6 +775,89 @@ const filterCounts = computed(() => {
   return counts
 })
 
+// Extract all unique intake markers from planned subjects in comparison results
+const allIntakeMarkers = computed(() => {
+  if (!compareResults.value?.rows) return []
+  const markers = new Set()
+  for (const r of compareResults.value.rows) {
+    for (const p of (r.planned || [])) {
+      if (p.marker) markers.add(String(p.marker).trim())
+    }
+  }
+  return [...markers].sort()
+})
+
+// Normalize intake markers to group by intake period (e.g., "8/24" and "08/24" -> "8/24")
+const normalizeIntakeMarker = (marker) => {
+  const m = String(marker).trim().match(/^(\d{1,2})\/(\d{2,4})$/)
+  if (!m) return marker
+  const month = parseInt(m[1], 10)
+  const year = m[2].length === 2 ? 2000 + parseInt(m[2], 10) : parseInt(m[2], 10)
+  return `${month}/${year % 100}`
+}
+
+// Group raw markers by normalized intake, return array of { label, rawMarkers, display }
+const intakeGroups = computed(() => {
+  const groups = new Map()
+  for (const raw of allIntakeMarkers.value) {
+    const norm = normalizeIntakeMarker(raw)
+    if (!groups.has(norm)) groups.set(norm, { norm, rawMarkers: [], display: '' })
+    groups.get(norm).rawMarkers.push(raw)
+  }
+  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+  const result = []
+  for (const [norm, g] of groups) {
+    const [m, y] = norm.split('/').map(x => parseInt(x, 10))
+    g.display = `${monthNames[m - 1] || m} 20${y}`
+    result.push(g)
+  }
+  result.sort((a, b) => {
+    const [ma, ya] = a.norm.split('/').map(x => parseInt(x, 10))
+    const [mb, yb] = b.norm.split('/').map(x => parseInt(x, 10))
+    return (ya * 12 + ma) - (yb * 12 + mb)
+  })
+  return result
+})
+
+// Auto-detect the most recent intake (next upcoming term)
+const autoDetectedIntakeGroup = computed(() => {
+  if (!intakeGroups.value.length) return ''
+  // Return the last (most recent/future) intake group
+  return intakeGroups.value[intakeGroups.value.length - 1].norm
+})
+
+// Subject demand for the auto-detected intake
+const subjectDemand = computed(() => {
+  if (!compareResults.value?.rows) return []
+  const norm = autoDetectedIntakeGroup.value
+  if (!norm) return []
+  const group = intakeGroups.value.find(g => g.norm === norm)
+  if (!group) return []
+  const rawSet = new Set(group.rawMarkers)
+  const demand = new Map()
+  for (const r of compareResults.value.rows) {
+    for (const p of (r.planned || [])) {
+      if (p.marker && rawSet.has(String(p.marker).trim())) {
+        const key = p.code
+        // Use credits from the planned subject data (p.credits from comparison)
+        if (!demand.has(key)) demand.set(key, { code: p.code, credits: p.credits || 0, count: 0 })
+        demand.get(key).count++
+      }
+    }
+  }
+  return [...demand.values()].sort((a, b) => b.count - a.count)
+})
+
+// Totals for subject demand
+const subjectDemandTotals = computed(() => {
+  let totalStudents = 0, totalCredits = 0
+  for (const s of subjectDemand.value) {
+    totalStudents += s.count
+    totalCredits += s.count * s.credits
+  }
+  return { subjects: subjectDemand.value.length, students: totalStudents, credits: totalCredits }
+})
+
 const doPlanPreview = async () => {
   if (!planFiles.value.length) return
   planUploading.value = true
@@ -1267,6 +1350,34 @@ const openMailtoDraft = () => {
           </div>
         </div>
         <div v-else class="text-sm text-slate-500">No students match this filter.</div>
+
+        <!-- Subject Demand (inline at bottom of Plan vs Actual) -->
+        <div v-if="intakeGroups.length" class="mt-6 pt-4 border-t border-slate-200">
+          <div class="text-sm text-slate-600 mb-3">
+            Projected class sizes for the next upcoming intake (auto-detected: <span class="font-medium">{{ intakeGroups.length ? intakeGroups[intakeGroups.length - 1].display : '—' }}</span>).
+          </div>
+          <div v-if="subjectDemand.length" class="overflow-auto border border-slate-200 rounded text-[12px] font-sans max-h-[30rem]">
+            <table class="w-full border-collapse text-[12px]" style="table-layout: fixed;">
+              <thead>
+                <tr class="style1" style="height: 17px; background-color: #99CCFF;">
+                  <th class="px-2 py-1 border border-slate-300 text-left w-8" style="font-weight: bold; font-size: 11px;">#</th>
+                  <th class="px-2 py-1 border border-slate-300 text-left" style="font-weight: bold; font-size: 11px;">Subject Code</th>
+                  <th class="px-2 py-1 border border-slate-300 text-center" style="font-weight: bold; font-size: 11px;">Credits</th>
+                  <th class="px-2 py-1 border border-slate-300 text-center" style="font-weight: bold; font-size: 11px;">Projected Students</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(s, idx) in subjectDemand" :key="s.code" class="style1" style="height: 17px;">
+                  <td class="px-2 py-1 border border-slate-300 text-slate-400 text-center text-[11px]">{{ idx + 1 }}</td>
+                  <td class="px-2 py-1 border border-slate-300 font-medium whitespace-nowrap text-[11px]">{{ s.code }}</td>
+                  <td class="px-2 py-1 border border-slate-300 text-center text-[11px]">{{ s.credits }}</td>
+                  <td class="px-2 py-1 border border-slate-300 text-center text-[11px] font-semibold">{{ s.count }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="text-sm text-slate-500">No planned subjects found for the upcoming intake.</div>
+        </div>
         </div>
       </div>
 
@@ -1470,7 +1581,7 @@ const openMailtoDraft = () => {
           <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
           <div v-for="s in progressStudents" :key="s.matrix_no" class="bg-white border border-#99CCFF rounded overflow-hidden text-[12px] font-sans">
             <!-- Student header with collapse toggle -->
-            <div class="bg-slate-100 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-200" @click="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]">
+            <div class="bg-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-300" @click="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]">
               <div class="min-w-0 flex-1">
                 <div class="font-semibold text-slate-900 text-sm truncate">{{ s.matrix_no }} — {{ s.full_name || '-' }}</div>
                 <div class="text-[11px] text-slate-700">DBA-ODL Programme</div>
@@ -1607,7 +1718,7 @@ const openMailtoDraft = () => {
         <div class="p-4 space-y-4 bg-white">
           <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
           <div v-for="s in progressStudents" :key="s.matrix_no" class="bg-white border border-#99CCFF rounded overflow-hidden text-[12px] font-sans">
-            <div class="bg-slate-100 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-200" @click="studyCollapsed[s.matrix_no] = !studyCollapsed[s.matrix_no]">
+            <div class="bg-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-300" @click="studyCollapsed[s.matrix_no] = !studyCollapsed[s.matrix_no]">
               <div class="min-w-0 flex-1">
                 <div class="font-semibold text-slate-900 text-sm truncate">{{ s.matrix_no }} — {{ s.full_name || '-' }}</div>
                 <div class="text-[11px] text-slate-700">{{ selectedProgramme || 'Programme' }} Study Plan</div>

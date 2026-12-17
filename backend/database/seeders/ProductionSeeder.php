@@ -19,6 +19,7 @@ class ProductionSeeder extends Seeder
 
         $admin = User::create([
             'role_id' => $adminRole->id,
+            'username' => 'admin001',
             'name' => 'Admin Staff',
             'email' => 'admin001@newinti.edu.my',
             'password' => Hash::make($password),

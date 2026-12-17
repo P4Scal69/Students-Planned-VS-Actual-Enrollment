@@ -13,21 +13,21 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $validated = $request->validate([
-            'email' => ['required', 'email'],
+            'username' => ['required', 'string'],
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::with(['role', 'student'])->where('email', $validated['email'])->first();
+        $user = User::with(['role', 'student'])->where('username', $validated['username'])->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
             throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
+                'username' => ['The provided credentials are incorrect.'],
             ]);
         }
 
         if ($user->status !== 'active') {
             throw ValidationException::withMessages([
-                'email' => ['This account is inactive.'],
+                'username' => ['This account is inactive.'],
             ]);
         }
 
@@ -38,6 +38,58 @@ class AuthController extends Controller
             'token' => $token,
             'user' => $this->userPayload($user),
         ]);
+    }
+
+    public function changePassword(Request $request)
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user = $request->user();
+
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Current password is incorrect.'],
+            ]);
+        }
+
+        $user->update(['password' => Hash::make($validated['password'])]);
+
+        return response()->json(['message' => 'Password changed successfully.']);
+    }
+
+    public function listUsers(Request $request)
+    {
+        $this->authorize('role:admin');
+
+        $query = User::with('role');
+
+        if ($search = $request->string('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('username', 'like', "%{$search}%")
+                    ->orWhere('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+
+        $users = $query->orderBy('created_at', 'desc')->get(['id', 'username', 'name', 'email', 'status', 'role_id', 'created_at']);
+
+        return response()->json(['users' => $users]);
+    }
+
+    public function resetUserPassword(Request $request, User $user)
+    {
+        $this->authorize('role:admin');
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8'],
+        ]);
+
+        $user->update(['password' => Hash::make($validated['password'])]);
+
+        return response()->json(['message' => 'Password reset successfully.']);
     }
 
     public function me(Request $request)
@@ -56,6 +108,7 @@ class AuthController extends Controller
     {
         return [
             'id' => $user->id,
+            'username' => $user->username,
             'name' => $user->name,
             'email' => $user->email,
             'status' => $user->status,
