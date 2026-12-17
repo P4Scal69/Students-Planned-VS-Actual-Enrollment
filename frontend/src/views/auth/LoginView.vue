@@ -1,52 +1,66 @@
 <script setup>
-import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { Eye, EyeOff } from '@lucide/vue'
 import api from '../../api/client'
 
 const router = useRouter()
 
-const username = ref('')
-const password = ref('')
-const showPassword = ref(false)
-const loading = ref(false)
-const error = ref('')
+let showPassword = false
+const form = document.getElementById('login-form')
+const usernameInput = document.getElementById('login-username')
+const passwordInput = document.getElementById('login-password')
+const showToggle = document.getElementById('login-show-toggle')
+const errorEl = document.getElementById('login-error')
+const submitBtn = document.getElementById('login-submit')
 
-const errors = computed(() => {
-  const e = {}
-  if (!username.value || !String(username.value).trim()) {
-    e.username = 'Username is required.'
-  }
-  if (!password.value) {
-    e.password = 'Password is required.'
-  }
-  return e
+showToggle.addEventListener('click', () => {
+  showPassword = !showPassword
+  passwordInput.type = showPassword ? 'text' : 'password'
+  const eye = showToggle.querySelector('.lucide-eye') || showToggle.querySelector('.lucide-eye-off')
+  if (eye) eye.remove()
+  const icon = showPassword ? EyeOff : Eye
+  const el = document.createElement('div')
+  el.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eye w-4 h-4" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></svg>' +
+    (showPassword ? '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eye-off w-4 h-4" aria-hidden="true"><path d="m17.94 17.94 1.05 1.05a1 1 0 0 1-.26 1.32l-1.05-1.05a10.75 10.75 0 0 1-19.876 0l-1.05 1.05a1 1 0 0 1-.26-1.32l1.05-1.05a10.75 10.75 0 0 1 19.876 0z"></path><path d="M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg>')
+  showToggle.appendChild(el.firstElementChild)
 })
 
-const hasErrors = computed(() => Object.keys(errors.value).length > 0)
-
-const login = async (event) => {
+form.addEventListener('submit', async (event) => {
   event.preventDefault()
-  error.value = ''
-  if (hasErrors.value) return
+  errorEl.textContent = ''
+  errorEl.style.display = 'none'
 
-  loading.value = true
+  const username = usernameInput.value.trim()
+  const password = passwordInput.value
+
+  if (!username) {
+    errorEl.textContent = 'Username is required.'
+    errorEl.style.display = 'block'
+    return
+  }
+  if (!password) {
+    errorEl.textContent = 'Password is required.'
+    errorEl.style.display = 'block'
+    return
+  }
+
+  submitBtn.disabled = true
+  submitBtn.textContent = 'Signing in...'
+
   try {
-    const res = await api.post('/login', {
-      username: username.value.trim(),
-      password: password.value,
-    })
+    const res = await api.post('/login', { username, password })
     localStorage.setItem('token', res.data.token)
     router.push('/imports')
   } catch (err) {
     const message = err.response?.data?.message
       || err.response?.data?.errors?.username?.[0]
       || 'Login failed. Please try again.'
-    error.value = message
-  } finally {
-    loading.value = false
+    errorEl.textContent = message
+    errorEl.style.display = 'block'
+    submitBtn.disabled = false
+    submitBtn.textContent = 'Sign in'
   }
-}
+})
 </script>
 
 <template>
@@ -59,49 +73,45 @@ const login = async (event) => {
       <img src="/INTI-logo.png" alt="INTI International University logo" class="h-30 mb-4 object-contain" />
       <h1 class="text-2xl font-semibold text-white text-left">INTI Study Plan Login</h1>
       <p class="text-sm text-blue-100 mt-1 mb-6 text-left">Student Academic Planning & Enrolment Management System</p>
-      <form @submit="login" class="space-y-4">
+      <form id="login-form" class="space-y-4">
         <div>
-          <label class="block text-sm font-medium text-slate-200 mb-1">Usernameme</label>
+          <label class="block text-sm font-medium text-slate-200 mb-1">Username</label>
           <input
-            v-model="username"
+            id="login-username"
             type="text"
             required
             class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600"
             placeholder="admin001"
           />
-          <p v-if="errors.username" class="mt-1 text-xs text-red-400">{{ errors.username }}</p>
         </div>
         <div class="relative">
           <label class="block text-sm font-medium text-slate-200 mb-1">Password</label>
-          <input>
-            v-model="password"
-            :type="showPassword ? 'text' : 'password'"
+          <input
+            id="login-password"
+            type="password"
             required
             class="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 focus:outline-none focus:ring-2 focus:ring-blue-600"
             placeholder="••••••••"
           />
           <button
             type="button"
-            @click="showPassword = !showPassword"
+            id="login-show-toggle"
             class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors"
-            :aria-label="showPassword ? 'Hide password' : 'Show password'"
+            aria-label="Show password"
           >
-            <component :is="showPassword ? EyeOff : Eye" class="w-4 h-4" />
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eye w-4 h-4" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></svg>
           </button>
-          <p v-if="errors.password" class="mt-1 text-xs text-red-400">{{ errors.password }}</p>
         </div>
 
-        <div v-if="error" class="text-sm text-red-400 bg-red-900/20 border border-red-500/30 rounded-lg px-3 py-2">
-          {{ error }}
-        </div>
+        <div id="login-error" class="text-sm text-red-400 bg-red-900/20 border border-red-500/30 rounded-lg px-3 py-2" style="display: none;"></div>
 
-        <button type="submit" :disabled="loading"
-          class="w-full bg-blue-900 hover:bg-blue-800 text-white font-medium rounded-lg px-4 py-2.5 disabled:opacity-60 hover:ring-2 hover:ring-white hover:ring-offset-2 hover:ring-offset-blue-900 transition-all">
-          {{ loading ? 'Signing in...' : 'Sign in' }}
+        <button type="submit" id="login-submit"
+          class="w-full bg-blue-900 hover:bg-blue-800 text-white font-medium rounded-lg px-4 py-2.5 hover:ring-2 hover:ring-white hover:ring-offset-2 hover:ring-offset-blue-900 transition-all">
+          Sign in
         </button>
 
         <p class="text-center text-sm text-blue-100 mt-4">
-          <router-link to="/forgot-password" class="hover:underline hover:text-blue-300 transition-colors">Forgot Password?</router-link>
+          <a href="/forgot-password" class="hover:underline hover:text-blue-300 transition-colors">Forgot Password?</a>
         </p>
       </form>
     </div>
