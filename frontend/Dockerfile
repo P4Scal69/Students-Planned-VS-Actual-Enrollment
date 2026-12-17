@@ -2,13 +2,13 @@ FROM node:22-alpine
 
 WORKDIR /app
 
+ARG CACHEBUST=4
+
 COPY package*.json ./
 RUN npm install
 
-ARG CACHEBUST=2
 COPY . .
-ENV BUILD_DATE=2026-12-17T04:32:00Z
-RUN echo "Cache bust: $CACHEBUST" && npm run build
+RUN npm run build
 
 EXPOSE 8080
 
