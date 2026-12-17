@@ -61,7 +61,7 @@ const login = async (event) => {
       <p class="text-sm text-blue-100 mt-1 mb-6 text-left">Student Academic Planning & Enrolment Management System</p>
       <form @submit="login" class="space-y-4">
         <div>
-          <label class="block text-sm font-medium text-slate-200 mb-1">Username</label>
+          <label class="block text-sm font-medium text-slate-200 mb-1">Usernameme</label>
           <input
             v-model="username"
             type="text"
