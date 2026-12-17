@@ -8,8 +8,8 @@ RUN npm install
 COPY . .
 RUN npm run build
 
-EXPOSE 5173
+EXPOSE 8080
 
 ENV NODE_ENV=production
 
-CMD npx serve dist -l 8080
+CMD npx vite preview --host 0.0.0.0 --port 8080
