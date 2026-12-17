@@ -12,4 +12,4 @@ EXPOSE 5173
 
 ENV NODE_ENV=production
 
-CMD npx serve dist -l ${PORT:-5173}
+CMD npx serve dist -l 8080
