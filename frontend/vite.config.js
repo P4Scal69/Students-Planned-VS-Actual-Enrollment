@@ -10,6 +10,11 @@ export default defineConfig({
   preview: {
     allowedHosts: ['studyplan-vs-actual.up.railway.app', 'localhost'],
   },
+  build: {
+    rolldownOptions: {
+      external: ['@vue/devtools-api'],
+    },
+  },
   server: {
     port: 5173,
     proxy: {
