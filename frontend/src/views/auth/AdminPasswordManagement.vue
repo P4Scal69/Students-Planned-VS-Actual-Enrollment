@@ -14,16 +14,14 @@ const success = ref('')
 
 // Reset password modal
 const showResetModal = ref(false)
-const selectedUser = ref(null)
-const resetPassword = ref('')
-const resetPasswordConfirm = ref('')
-const showResetPassword = ref(false)
-const resetLoading = ref(false)
-const resetError = ref('')
+  const selectedUser = ref(null)
+  const resetPassword = ref('')
+  const resetPasswordConfirm = ref('')
+  const showResetPassword = ref(false)
+  const resetLoading = ref(false)
+  const resetError = ref('')
 
-onMounted(loadUsers)
-
-const loadUsers = async () => {
+  const loadUsers = async () => {
   loading.value = true
   error.value = ''
   try {
