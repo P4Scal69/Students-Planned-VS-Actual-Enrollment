@@ -10,7 +10,7 @@ const collapsed = ref(false)
 const route = useRoute()
 const pageSections = usePageSectionsStore()
 const activeSection = ref('')
-const user = ref(null)
+const user = ref({})
 const loading = ref(false)
 
 // Sidebar section list for the Data Import page. Visibility comes from
