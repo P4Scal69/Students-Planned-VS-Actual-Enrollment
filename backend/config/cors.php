@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'paths' => ['api/*', 'sanctum/csrf-cookie', 'login', 'logout'],
+    'paths' => ['*', 'sanctum/csrf-cookie', 'login', 'logout'],
     'allowed_methods' => ['*'],
     'allowed_origins' => ['http://localhost:5173', 'http://127.0.0.1:5173', 'https://studyplan-vs-actual.up.railway.app'],
     'allowed_origins_patterns' => [],
