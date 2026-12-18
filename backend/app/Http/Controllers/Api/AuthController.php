@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -10,6 +11,43 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    public function register(Request $request)
+    {
+        $validated = $request->validate([
+            'username' => ['required', 'string', 'unique:users,username', 'max:50'],
+            'email' => ['nullable', 'email', 'unique:users,email', 'max:100'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'name' => ['required', 'string', 'max:100'],
+        ]);
+
+        $email = $validated['email'] ?? '';
+        if (empty($email)) {
+            $email = strtolower($validated['username']) . '@local.tcms';
+        }
+
+        $studentRole = Role::where('name', 'student')->first();
+        if (! $studentRole) {
+            $studentRole = Role::firstOrCreate(['name' => 'student']);
+        }
+
+        $user = User::create([
+            'role_id' => $studentRole->id,
+            'username' => $validated['username'],
+            'name' => $validated['name'],
+            'email' => $email,
+            'password' => Hash::make($validated['password']),
+            'status' => 'active',
+        ]);
+
+        $token = $user->createToken('sapems-spa')->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'user' => $this->userPayload($user),
+            'message' => 'Account created successfully.',
+        ], 201);
+    }
+
     public function login(Request $request)
     {
         $validated = $request->validate([

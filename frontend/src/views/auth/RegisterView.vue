@@ -8,7 +8,6 @@ const router = useRouter()
 onMounted(() => {
   const form = document.getElementById('register-form')
   const usernameInput = document.getElementById('register-username')
-  const emailInput = document.getElementById('register-email')
   const nameInput = document.getElementById('register-name')
   const passwordInput = document.getElementById('register-password')
   const confirmPasswordInput = document.getElementById('register-confirm-password')
@@ -53,18 +52,12 @@ onMounted(() => {
     errorEl.style.display = 'none'
 
     const username = usernameInput.value.trim()
-    const email = emailInput.value.trim()
     const name = nameInput.value.trim()
     const password = passwordInput.value
     const confirmPassword = confirmPasswordInput.value
 
     if (!username) {
       errorEl.textContent = 'Username is required.'
-      errorEl.style.display = 'block'
-      return
-    }
-    if (!email) {
-      errorEl.textContent = 'Email is required.'
       errorEl.style.display = 'block'
       return
     }
@@ -90,7 +83,7 @@ onMounted(() => {
     try {
       const res = await api.post('/register', {
         username,
-        email,
+        email: '',
         password,
         password_confirmation: password,
         name,
@@ -100,7 +93,6 @@ onMounted(() => {
     } catch (err) {
       const message = err.response?.data?.message
         || err.response?.data?.errors?.username?.[0]
-        || err.response?.data?.errors?.email?.[0]
         || 'Registration failed. Please try again.'
       errorEl.textContent = message
       errorEl.style.display = 'block'
@@ -117,7 +109,7 @@ onMounted(() => {
     <div class="relative w-full max-w-md bg-blue-950 rounded-none shadow-sm border border-blue-900 p-8">
       <img src="/INTI-logo.png" alt="INTI International University logo" class="h-30 mb-4 object-contain" />
       <h1 class="text-2xl font-semibold text-white text-left">Create Account</h1>
-      <p class="text-sm text-blue-100 mt-1 mb-6 text-left">Staff &amp; Programme Team Registration</p>
+      <p class="text-sm text-blue-100 mt-1 mb-6 text-left">Staff Registration</p>
       <form id="register-form" class="space-y-4">
         <div>
           <label class="block text-sm font-medium text-slate-200 mb-1">Full Name</label>
@@ -126,10 +118,6 @@ onMounted(() => {
         <div>
           <label class="block text-sm font-medium text-slate-200 mb-1">Username</label>
           <input id="register-username" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600" placeholder="jdoe" />
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-slate-200 mb-1">Email</label>
-          <input id="register-email" type="email" required class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600" placeholder="jdoe@newinti.edu.my" />
         </div>
         <div class="relative">
           <label class="block text-sm font-medium text-slate-200 mb-1">Password</label>
