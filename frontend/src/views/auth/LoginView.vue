@@ -104,6 +104,7 @@ onMounted(() => {
         <div id="login-error" class="text-sm text-red-400 bg-red-900/20 border border-red-500/30 rounded-lg px-3 py-2" style="display: none;"></div>
         <button type="submit" id="login-submit" class="w-full bg-blue-900 hover:bg-blue-800 text-white font-medium rounded-lg px-4 py-2.5 hover:ring-2 hover:ring-white hover:ring-offset-2 hover:ring-offset-blue-900 transition-all">Sign in</button>
         <p class="text-center text-sm text-blue-100 mt-4"><a href="/forgot-password" class="hover:underline hover:text-blue-300 transition-colors">Forgot Password?</a></p>
+        <p class="text-center text-sm text-blue-100 mt-1"><a href="/register" class="hover:underline hover:text-blue-300 transition-colors">Don't have an account? Create account</a></p>
       </form>
     </div>
   </div>

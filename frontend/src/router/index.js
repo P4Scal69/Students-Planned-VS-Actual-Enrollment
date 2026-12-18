@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import SimpleLayout from '../layouts/SimpleLayout.vue'
 import TcmsImportView from '../views/admin/enrolment/TcmsImportView.vue'
 import LoginView from '../views/auth/LoginView.vue'
+import RegisterView from '../views/auth/RegisterView.vue'
 import ForgotPasswordView from '../views/auth/ForgotPasswordView.vue'
 import ChangePasswordView from '../views/auth/ChangePassword.vue'
 import AdminPasswordManagementView from '../views/auth/AdminPasswordManagement.vue'
@@ -25,6 +26,12 @@ const router = createRouter({
       name: 'login',
       component: LoginView,
       meta: { title: 'Sign in' },
+    },
+    {
+      path: '/register',
+      name: 'register',
+      component: RegisterView,
+      meta: { title: 'Create Account' },
     },
     {
       path: '/forgot-password',
