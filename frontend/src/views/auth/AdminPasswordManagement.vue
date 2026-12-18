@@ -26,7 +26,7 @@ const showResetModal = ref(false)
   error.value = ''
   try {
     const res = await api.get('/admin/users', { params: { search: search.value } })
-    users.value = res.data.users || []
+    users.value = res.data.users?.data || []
   } catch (err) {
     error.value = err.response?.data?.message || 'Failed to load users.'
   } finally {
