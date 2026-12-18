@@ -531,6 +531,50 @@ const intakePrereqWarning = (student, code) => {
   return ''
 }
 
+// Subject demand matrix: projected student counts per subject per upcoming intake,
+// based on suggested intakes (with manual overrides) for progressStudents.
+const subjectDemandMatrix = computed(() => {
+  const modules = programmeModules(selectedProgramme.value)
+  if (!modules.length) return null
+
+  const intakeSet = new Set()
+  for (const s of progressStudents.value) {
+    const sug = suggestedMap.value[s.matrix_no] || {}
+    for (const label of Object.values(sug)) {
+      if (label) intakeSet.add(label)
+    }
+  }
+  const intakes = [...intakeSet].sort((a, b) => termSortKey(a) - termSortKey(b))
+  if (!intakes.length) return null
+
+  const columns = modules.map(m => ({
+    code: m.code,
+    credits: m.credits,
+    prereqKeys: prereqMap[normalizeCodeKey(m.code)] || [],
+  }))
+
+  const codeByKey = new Map(modules.map(m => [normalizeCodeKey(m.code), m.code]))
+
+  const matrix = {}
+  for (const intake of intakes) {
+    matrix[intake] = {}
+    for (const col of columns) {
+      matrix[intake][col.code] = 0
+    }
+  }
+
+  for (const s of progressStudents.value) {
+    const sug = suggestedMap.value[s.matrix_no] || {}
+    for (const [code, intake] of Object.entries(sug)) {
+      if (intake && matrix[intake] && matrix[intake][code] !== undefined) {
+        matrix[intake][code]++
+      }
+    }
+  }
+
+  return { intakes, columns, matrix, codeByKey, prereqMap }
+})
+
 // Dropdown handler: empty value restores the auto suggestion for that subject
 const onIntakeOverride = (matrixNo, code, event) => {
   const label = event.target.value
@@ -1708,6 +1752,54 @@ const openMailtoDraft = () => {
           </div>
           </div>
         </div>
+
+      <!-- Subject Demand Matrix (Projected Class Sizes by Intake) -->
+      <div v-if="subjectDemandMatrix" class="mt-6 pt-4 border-t border-slate-200 bg-white">
+        <div class="bg-slate-200 px-3 py-2 border-b border-slate-300">
+          <h3 class="font-semibold text-slate-900 text-sm">Subject Demand Matrix — Projected Class Sizes by Intake</h3>
+          <p class="text-[10px] text-slate-500 mt-0.5">Based on suggested intakes (with manual overrides). Prerequisites and credit hours from programme structure.</p>
+        </div>
+        <div class="overflow-x-auto mt-2">
+          <table class="w-full border-collapse border border-slate-300 text-[11px]" style="table-layout: fixed;">
+            <colgroup>
+              <col style="width: 120px;" />
+              <col v-for="col in subjectDemandMatrix.columns" :key="col.code" style="width: 100px;" />
+            </colgroup>
+            <thead>
+              <tr class="bg-slate-100">
+                <td class="border border-slate-300 px-2 py-1 text-left font-bold text-[10px]">Prerequisites</td>
+                <td v-for="col in subjectDemandMatrix.columns" :key="col.code" class="border border-slate-300 px-2 py-1 text-center text-[10px] text-slate-600 whitespace-normal break-words">
+                  {{ subjectDemandMatrix.prereqMap[normalizeCodeKey(col.code)]?.map(pk => subjectDemandMatrix.codeByKey.get(pk) || pk).join(', ') || '—' }}
+                </td>
+              </tr>
+              <tr class="bg-slate-100">
+                <td class="border border-slate-300 px-2 py-1 text-left font-bold text-[10px]">Credit hours</td>
+                <td v-for="col in subjectDemandMatrix.columns" :key="col.code" class="border border-slate-300 px-2 py-1 text-center font-bold text-[10px]">{{ col.credits }}</td>
+              </tr>
+              <tr class="bg-[#99CCFF]">
+                <th class="border border-slate-300 px-2 py-1 text-left font-bold text-[11px]">Intake</th>
+                <th v-for="col in subjectDemandMatrix.columns" :key="col.code" class="border border-slate-300 px-2 py-1 text-center font-bold text-[10px] whitespace-normal break-words">{{ col.code }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="intake in subjectDemandMatrix.intakes" :key="intake" class="bg-white">
+                <td class="border border-slate-300 px-2 py-1 text-left font-medium text-[11px] text-slate-900">{{ intake }}</td>
+                <td v-for="col in subjectDemandMatrix.columns" :key="col.code" class="border border-slate-300 px-2 py-1 text-center font-bold text-[11px]">
+                  {{ subjectDemandMatrix.matrix[intake][col.code] }}
+                </td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="bg-slate-200">
+                <td class="border border-slate-300 px-2 py-1 text-left font-bold text-[11px]">Total students</td>
+                <td v-for="col in subjectDemandMatrix.columns" :key="col.code" class="border border-slate-300 px-2 py-1 text-center font-bold text-[11px] text-blue-700">
+                  {{ subjectDemandMatrix.intakes.reduce((sum, inc) => sum + (subjectDemandMatrix.matrix[inc][col.code] || 0), 0) }}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
 
       <!-- Study Plan -->
       <div v-if="gradePreview && subjectsMeta.length" id="section-study-plan" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
