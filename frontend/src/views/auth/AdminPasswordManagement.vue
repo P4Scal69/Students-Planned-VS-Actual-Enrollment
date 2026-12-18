@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Search, User, Lock, Plus, ChevronRight } from '@lucide/vue'
+import { Search, User, Lock, Plus, ChevronRight, Eye, EyeOff } from '@lucide/vue'
 import api from '../../api/client'
 
 const router = useRouter()
