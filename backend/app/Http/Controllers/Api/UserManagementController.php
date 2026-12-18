@@ -52,6 +52,15 @@ class UserManagementController extends Controller
         ]);
 
         $role = Role::find($data['role_id']);
+        
+        // Singleton admin enforcement: only one admin can exist
+        if ($role?->name === 'admin') {
+            $existingAdmin = User::whereHas('role', function($q) { $q->where('name', 'admin'); })->first();
+            if ($existingAdmin) {
+                return response()->json(['message' => 'An admin account already exists. Only one admin account is allowed.', 'errors' => ['role_id' => ['Only one admin account is allowed.']]], 422);
+            }
+        }
+
         if ($role?->name === 'student') {
             if (empty($data['student_id'])) {
                 return response()->json(['message' => 'Student users must be linked to a student profile.', 'errors' => ['student_id' => ['Select a student profile.']]], 422);
@@ -96,6 +105,15 @@ class UserManagementController extends Controller
 
         $role = Role::find($data['role_id']);
         $studentId = $data['student_id'] ?? null;
+        
+        // Singleton admin enforcement: only one admin can exist (exclude current user)
+        if ($role?->name === 'admin') {
+            $existingAdmin = User::whereHas('role', function($q) { $q->where('name', 'admin'); })->where('id', '!=', $user->id)->first();
+            if ($existingAdmin) {
+                return response()->json(['message' => 'An admin account already exists. Only one admin account is allowed.', 'errors' => ['role_id' => ['Only one admin account is allowed.']]], 422);
+            }
+        }
+
         if ($role?->name === 'student') {
             // allow keeping existing linked student
             $currentStudentId = $user->student?->id;
