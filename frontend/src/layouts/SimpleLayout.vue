@@ -48,9 +48,9 @@ const loadUser = async () => {
   try {
     const res = await api.get('/me')
     user.value = res.data.user
-  } catch {
+    } catch {
     localStorage.removeItem('token')
-    user.value = null
+    user.value = {}
     router.push('/login')
   } finally {
     loading.value = false
