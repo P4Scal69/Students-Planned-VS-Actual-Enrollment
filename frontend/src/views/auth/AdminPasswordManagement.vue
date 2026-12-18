@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Search, User, Lock, Plus, ChevronRight, Eye, EyeOff } from '@lucide/vue'
+import { Search, User, Lock, Plus, ChevronLeft, ChevronRight, Eye, EyeOff } from '@lucide/vue'
 import api from '../../api/client'
 
 const router = useRouter()
@@ -26,7 +26,7 @@ const showResetModal = ref(false)
   error.value = ''
   try {
     const res = await api.get('/admin/users', { params: { search: search.value } })
-    users.value = res.data.users || []
+    users.value = res.data.users?.data || []
   } catch (err) {
     error.value = err.response?.data?.message || 'Failed to load users.'
   } finally {
@@ -37,6 +37,8 @@ const showResetModal = ref(false)
 const handleSearch = () => {
   loadUsers()
 }
+
+onMounted(loadUsers)
 
 const openResetModal = (user) => {
   selectedUser.value = user
