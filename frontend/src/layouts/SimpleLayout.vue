@@ -36,7 +36,7 @@ const nav = [
 
 const settingsNav = computed(() => [
   { label: 'Change Password', to: '/change-password', icon: Settings },
-  ...(user?.role === 'admin' ? [{ label: 'User Management', to: '/admin/users-management', icon: Lock }] : []),
+  ...(user.value?.role === 'admin' ? [{ label: 'User Management', to: '/admin/users-management', icon: Lock }] : []),
 ])
 
 const siteTitle = 'Plan vs Actual Comparison'
