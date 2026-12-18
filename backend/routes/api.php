@@ -1,23 +1,15 @@
 <?php
 
-use App\Http\Controllers\Api\AcademicSemesterController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ComparisonController;
-use App\Http\Controllers\Api\CurriculumController;
-use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\EnrolmentController;
 use App\Http\Controllers\Api\EnrolmentRecordController;
 use App\Http\Controllers\Api\GradeAnalysisController;
 use App\Http\Controllers\Api\PlanActualCompareController;
-use App\Http\Controllers\Api\ProgrammeController;
-use App\Http\Controllers\Api\ProjectSubmissionController;
 use App\Http\Controllers\Api\ReportController;
-use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\StudyPlanController;
 use App\Http\Controllers\Api\StudyPlanImportController;
-use App\Http\Controllers\Api\StudentController;
 use App\Http\Controllers\Api\StudentListImportController;
-use App\Http\Controllers\Api\SubjectController;
 use App\Http\Controllers\Api\TcmsImportController;
 use App\Http\Controllers\Api\UserManagementController;
 use Illuminate\Http\Request;
@@ -45,7 +37,7 @@ Route::middleware('auth:sanctum')->group(function () {
         return $request->user()->load('role', 'student');
     });
 
-    // ===== Core TCMS routes - accessible by all authenticated users (admin + staff) =====
+    // ===== Core TCMS routes - accessible by ALL authenticated users (staff + admin) =====
     Route::prefix('admin')->group(function () {
         Route::post('plan-actual/preview/plan', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'previewPlan']);
         Route::post('plan-actual/preview/actual', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'previewActual']);
@@ -90,40 +82,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('study-plan-import', [StudyPlanImportController::class, 'import']);
     });
 
-    // ===== Admin-only management routes (role:admin required) =====
+    // ===== Admin-only: User Management =====
     Route::middleware('role:admin')->prefix('admin')->group(function () {
-        Route::get('dashboard', [DashboardController::class, 'index']);
-        Route::get('students/options', [StudentController::class, 'options']);
-        Route::patch('students/{student}/deactivate', [StudentController::class, 'deactivate']);
-        Route::post('students/{student}/subject-history', [StudentController::class, 'storeSubjectHistory']);
-        Route::put('students/{student}/subject-history/{history}', [StudentController::class, 'updateSubjectHistory']);
-        Route::delete('students/{student}/subject-history/{history}', [StudentController::class, 'destroySubjectHistory']);
-        Route::apiResource('students', StudentController::class);
-        Route::patch('programmes/{programme}/deactivate', [ProgrammeController::class, 'deactivate']);
-        Route::apiResource('programmes', ProgrammeController::class);
-
-        Route::get('curriculums/options', [CurriculumController::class, 'options']);
-        Route::patch('curriculums/{curriculum}/deactivate', [CurriculumController::class, 'deactivate']);
-        Route::post('curriculums/{curriculum}/subjects', [CurriculumController::class, 'addSubject']);
-        Route::put('curriculums/{curriculum}/subjects/{curriculumSubject}', [CurriculumController::class, 'updateSubject']);
-        Route::delete('curriculums/{curriculum}/subjects/{curriculumSubject}', [CurriculumController::class, 'removeSubject']);
-        Route::post('curriculums/{curriculum}/prerequisites', [CurriculumController::class, 'addPrerequisite']);
-        Route::delete('curriculums/{curriculum}/prerequisites/{prerequisite}', [CurriculumController::class, 'removePrerequisite']);
-        Route::apiResource('curriculums', CurriculumController::class);
-
-        Route::patch('subjects/{subject}/deactivate', [SubjectController::class, 'deactivate']);
-        Route::apiResource('subjects', SubjectController::class);
-
-        Route::apiResource('semesters', AcademicSemesterController::class)->parameters(['semesters' => 'semester']);
-
-        Route::get('settings', [SettingsController::class, 'index']);
-
-        Route::get('project-submissions', [ProjectSubmissionController::class, 'adminIndex']);
-        Route::put('project-submissions/{projectSubmission}', [ProjectSubmissionController::class, 'adminUpdate']);
-
-        Route::get('users/options', [UserManagementController::class, 'options']);
-        Route::patch('users/{user}/toggle-status', [UserManagementController::class, 'toggleStatus']);
-        Route::post('users/{user}/reset-password', [AuthController::class, 'resetUserPassword']);
-        Route::apiResource('users', UserManagementController::class)->except(['show']);
+        Route::get('users', [UserManagementController::class, 'index']);
     });
 });
