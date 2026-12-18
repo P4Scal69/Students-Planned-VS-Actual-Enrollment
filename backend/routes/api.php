@@ -16,7 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // Handle CORS preflight for all API endpoints
-Route::match(['OPTIONS'], '/{any}', function () {
+Route::options('/{any}', function () {
     return response('', 200)
         ->header('Access-Control-Allow-Origin', 'https://studyplan-vs-actual.up.railway.app')
         ->header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
@@ -25,8 +25,8 @@ Route::match(['OPTIONS'], '/{any}', function () {
         ->header('Access-Control-Max-Age', '86400');
 })->where('any', '.*');
 
-Route::post('/login', [AuthController::class, 'login']);
-Route::post('/register', [AuthController::class, 'register']);
+Route::post('/login', [AuthController::class, 'login'])->name('login');
+Route::post('/register', [AuthController::class, 'register'])->name('register');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/change-password', [AuthController::class, 'changePassword']);
