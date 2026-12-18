@@ -36,7 +36,7 @@ const nav = [
 
 const settingsNav = computed(() => [
   { label: 'Change Password', to: '/change-password', icon: Settings },
-  ...(user.value?.role === 'admin' ? [{ label: 'User Management', to: '/admin/users-management', icon: Lock }] : []),
+  ...(user?.role === 'admin' ? [{ label: 'User Management', to: '/admin/users-management', icon: Lock }] : []),
 ])
 
 const siteTitle = 'Plan vs Actual Comparison'
@@ -125,11 +125,11 @@ onMounted(loadUser)
         <div v-if="!collapsed" class="px-3 pt-2 pb-3 border-t border-slate-800">
           <div class="flex items-center gap-3">
             <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-white text-xs font-medium">
-              {{ user.value?.name?.charAt(0) || 'A' }}
+              {{ user?.name?.charAt(0) || 'A' }}
             </div>
             <div class="min-w-0 flex-1">
-              <div class="text-sm font-medium text-slate-200 truncate">{{ user.value?.name || 'User' }}</div>
-              <div class="text-xs text-slate-400 truncate">{{ user.value?.username || user.value?.email || '' }}</div>
+              <div class="text-sm font-medium text-slate-200 truncate">{{ user?.name || 'User' }}</div>
+              <div class="text-xs text-slate-400 truncate">{{ user?.username || user?.email || '' }}</div>
             </div>
           </div>
         </div>
