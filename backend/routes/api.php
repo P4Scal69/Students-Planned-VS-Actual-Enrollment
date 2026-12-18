@@ -5,15 +5,20 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ComparisonController;
 use App\Http\Controllers\Api\CurriculumController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\EnrolmentController;
+use App\Http\Controllers\Api\EnrolmentRecordController;
+use App\Http\Controllers\Api\GradeAnalysisController;
+use App\Http\Controllers\Api\PlanActualCompareController;
 use App\Http\Controllers\Api\ProgrammeController;
 use App\Http\Controllers\Api\ProjectSubmissionController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SettingsController;
-use App\Http\Controllers\Api\StudentController;
-use App\Http\Controllers\Api\StudentEnrolmentController;
-use App\Http\Controllers\Api\StudentListImportController;
 use App\Http\Controllers\Api\StudyPlanController;
+use App\Http\Controllers\Api\StudyPlanImportController;
+use App\Http\Controllers\Api\StudentController;
+use App\Http\Controllers\Api\StudentListImportController;
 use App\Http\Controllers\Api\SubjectController;
+use App\Http\Controllers\Api\TcmsImportController;
 use App\Http\Controllers\Api\UserManagementController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +34,7 @@ Route::match(['OPTIONS'], '/{any}', function () {
 })->where('any', '.*');
 
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/register', [AuthController::class, 'register']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/change-password', [AuthController::class, 'changePassword']);
@@ -39,12 +45,53 @@ Route::middleware('auth:sanctum')->group(function () {
         return $request->user()->load('role', 'student');
     });
 
-    Route::middleware('role:admin')->prefix('admin')->group(function () {
+    // ===== Core TCMS routes - accessible by all authenticated users (admin + staff) =====
+    Route::prefix('admin')->group(function () {
         Route::post('plan-actual/preview/plan', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'previewPlan']);
         Route::post('plan-actual/preview/actual', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'previewActual']);
         Route::post('plan-actual/compare', [\App\Http\Controllers\Api\PlanActualCompareController::class, 'compare']);
         Route::post('grades/preview', [\App\Http\Controllers\Api\GradeAnalysisController::class, 'preview']);
 
+        Route::get('study-plans', [StudyPlanController::class, 'index']);
+        Route::get('study-plans/student/{student}', [StudyPlanController::class, 'show']);
+        Route::post('study-plans/student/{student}/generate', [StudyPlanController::class, 'generate']);
+        Route::post('study-plans/student/{student}/regenerate', [StudyPlanController::class, 'regenerate']);
+        Route::patch('study-plans/{studyPlan}', [StudyPlanController::class, 'updatePlan']);
+        Route::post('study-plans/{studyPlan}/subjects', [StudyPlanController::class, 'addSubject']);
+        Route::put('study-plans/{studyPlan}/subjects/{planSubject}', [StudyPlanController::class, 'updateSubject']);
+        Route::delete('study-plans/{studyPlan}/subjects/{planSubject}', [StudyPlanController::class, 'removeSubject']);
+
+        Route::get('enrolments/options', [EnrolmentController::class, 'options']);
+        Route::get('enrolments/records', [EnrolmentRecordController::class, 'index']);
+        Route::get('enrolments/student/{student}', [EnrolmentController::class, 'show']);
+        Route::post('enrolments/student/{student}/add', [EnrolmentController::class, 'add']);
+        Route::post('enrolments/student/{student}/drop', [EnrolmentController::class, 'drop']);
+        Route::post('enrolments/student/{student}/confirm', [EnrolmentController::class, 'confirm']);
+
+        Route::get('comparison/options', [ComparisonController::class, 'options']);
+        Route::get('comparison/student/{student}', [ComparisonController::class, 'show']);
+
+        Route::get('reports/students/options', [ReportController::class, 'studentOptions']);
+        Route::get('reports/students/{student}', [ReportController::class, 'studentReport']);
+        Route::get('reports/programmes/options', [ReportController::class, 'programmeOptions']);
+        Route::get('reports/programmes', [ReportController::class, 'programmeReport']);
+
+        Route::get('imports', [TcmsImportController::class, 'index']);
+        Route::get('imports/template', [TcmsImportController::class, 'template']);
+        Route::post('imports/preview', [TcmsImportController::class, 'preview']);
+        Route::post('imports', [TcmsImportController::class, 'import']);
+
+        Route::get('student-list-import/options', [StudentListImportController::class, 'options']);
+        Route::get('student-list-import/template', [StudentListImportController::class, 'template']);
+        Route::post('student-list-import/preview', [StudentListImportController::class, 'preview']);
+        Route::post('student-list-import', [StudentListImportController::class, 'import']);
+
+        Route::post('study-plan-import/preview', [StudyPlanImportController::class, 'preview']);
+        Route::post('study-plan-import', [StudyPlanImportController::class, 'import']);
+    });
+
+    // ===== Admin-only management routes (role:admin required) =====
+    Route::middleware('role:admin')->prefix('admin')->group(function () {
         Route::get('dashboard', [DashboardController::class, 'index']);
         Route::get('students/options', [StudentController::class, 'options']);
         Route::patch('students/{student}/deactivate', [StudentController::class, 'deactivate']);
@@ -69,30 +116,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::apiResource('semesters', AcademicSemesterController::class)->parameters(['semesters' => 'semester']);
 
-        Route::get('study-plans', [StudyPlanController::class, 'index']);
-        Route::get('study-plans/student/{student}', [StudyPlanController::class, 'show']);
-        Route::post('study-plans/student/{student}/generate', [StudyPlanController::class, 'generate']);
-        Route::post('study-plans/student/{student}/regenerate', [StudyPlanController::class, 'regenerate']);
-        Route::patch('study-plans/{studyPlan}', [StudyPlanController::class, 'updatePlan']);
-        Route::post('study-plans/{studyPlan}/subjects', [StudyPlanController::class, 'addSubject']);
-        Route::put('study-plans/{studyPlan}/subjects/{planSubject}', [StudyPlanController::class, 'updateSubject']);
-        Route::delete('study-plans/{studyPlan}/subjects/{planSubject}', [StudyPlanController::class, 'removeSubject']);
-
-        Route::get('enrolments/options', [\App\Http\Controllers\Api\EnrolmentController::class, 'options']);
-        Route::get('enrolments/records', [\App\Http\Controllers\Api\EnrolmentRecordController::class, 'index']);
-        Route::get('enrolments/student/{student}', [\App\Http\Controllers\Api\EnrolmentController::class, 'show']);
-        Route::post('enrolments/student/{student}/add', [\App\Http\Controllers\Api\EnrolmentController::class, 'add']);
-        Route::post('enrolments/student/{student}/drop', [\App\Http\Controllers\Api\EnrolmentController::class, 'drop']);
-        Route::post('enrolments/student/{student}/confirm', [\App\Http\Controllers\Api\EnrolmentController::class, 'confirm']);
-
-        Route::get('comparison/options', [ComparisonController::class, 'options']);
-        Route::get('comparison/student/{student}', [ComparisonController::class, 'show']);
-
-        Route::get('reports/students/options', [ReportController::class, 'studentOptions']);
-        Route::get('reports/students/{student}', [ReportController::class, 'studentReport']);
-        Route::get('reports/programmes/options', [ReportController::class, 'programmeOptions']);
-        Route::get('reports/programmes', [ReportController::class, 'programmeReport']);
-
         Route::get('settings', [SettingsController::class, 'index']);
 
         Route::get('project-submissions', [ProjectSubmissionController::class, 'adminIndex']);
@@ -102,18 +125,5 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('users/{user}/toggle-status', [UserManagementController::class, 'toggleStatus']);
         Route::post('users/{user}/reset-password', [AuthController::class, 'resetUserPassword']);
         Route::apiResource('users', UserManagementController::class)->except(['show']);
-
-        Route::get('imports', [\App\Http\Controllers\Api\TcmsImportController::class, 'index']);
-        Route::get('imports/template', [\App\Http\Controllers\Api\TcmsImportController::class, 'template']);
-        Route::post('imports/preview', [\App\Http\Controllers\Api\TcmsImportController::class, 'preview']);
-        Route::post('imports', [\App\Http\Controllers\Api\TcmsImportController::class, 'import']);
-
-        Route::get('student-list-import/options', [StudentListImportController::class, 'options']);
-        Route::get('student-list-import/template', [StudentListImportController::class, 'template']);
-        Route::post('student-list-import/preview', [StudentListImportController::class, 'preview']);
-        Route::post('student-list-import', [StudentListImportController::class, 'import']);
-
-        Route::post('study-plan-import/preview', [\App\Http\Controllers\Api\StudyPlanImportController::class, 'preview']);
-        Route::post('study-plan-import', [\App\Http\Controllers\Api\StudyPlanImportController::class, 'import']);
     });
 });
