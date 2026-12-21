@@ -173,9 +173,9 @@ onMounted(loadHistories)
                 <div v-else class="text-xs text-slate-400">—</div>
               </td>
               <td class="px-4 py-3">
-                <div v-if="editingNoteId.value === h.id" class="flex flex-col gap-1">
+                <div v-if="editingNoteId === h.id" class="flex flex-col gap-1">
                   <textarea
-                    v-model="noteText.value"
+                    v-model="noteText"
                     rows="2"
                     class="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none"
                     :placeholder="'Add a note for ' + h.name"
@@ -183,7 +183,7 @@ onMounted(loadHistories)
                   <div class="flex items-center gap-2">
                     <button
                       @click="saveNote(h.id)"
-                      :disabled="savingNote.value === h.id"
+                      :disabled="savingNote === h.id"
                       class="px-3 py-1 bg-blue-900 text-white rounded text-xs hover:bg-blue-800 disabled:opacity-60 flex items-center gap-1"
                     >
                       <Save class="w-3 h-3" /> Save
