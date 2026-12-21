@@ -223,7 +223,7 @@ onMounted(loadHistories)
                 <button
                   @click="deleteHistory(h.id)"
                   :disabled="loading || deleting === h.id"
-                  class="ml-2 w-10 h-10 bg-red-600 rounded hover:bg-red-700 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
+                  class="ml-2 w-20 h-10 bg-red-600 rounded hover:bg-red-700 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
                   title="Delete"
                 >
                   <Trash2 class="w-4 h-4" />
