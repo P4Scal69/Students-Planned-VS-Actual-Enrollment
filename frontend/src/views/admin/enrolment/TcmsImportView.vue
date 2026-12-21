@@ -151,28 +151,7 @@ const PROGRAMME_STRUCTURES = {
 }
 
 // Module list ([{code,name,credits}]) for a programme code ([] if not fed yet)
-// Uses live programmeStructure from API when available, falls back to hardcoded.
-const programmeModules = (code) => {
-  if (programmeStructure.value.length) return programmeStructure.value
-  return Object.entries(PROGRAMME_STRUCTURES[code] || {}).map(([c, info]) => ({ code: c, ...info }))
-}
-
-// Live programme structure fetched from the API (admin-managed)
-const programmeStructure = ref([])
-
-const fetchProgrammeStructure = async (code) => {
-  if (!code) { programmeStructure.value = []; return }
-  try {
-    const res = await api.get(`/admin/programmes/${encodeURIComponent(code)}/structure`)
-    programmeStructure.value = (res.data.subjects || []).map(s => ({
-      code: s.code,
-      name: s.name,
-      credits: s.credits,
-    }))
-  } catch {
-    programmeStructure.value = []
-  }
-}
+const programmeModules = (code) => Object.entries(PROGRAMME_STRUCTURES[code] || {}).map(([c, info]) => ({ code: c, ...info }))
 
 // Progress of one student against a module list: totals + remaining/failed subjects
 const programmeProgress = (student, modules) => {
@@ -189,8 +168,6 @@ const programmeProgress = (student, modules) => {
   }
   return { total, passed, remainingCredits: total - passed, remaining, failed }
 }
-
-const totalCredits = (modules) => modules.reduce((sum, m) => sum + Number(m.credits || 0), 0)
 
 // Suggested intake (term) planning: 5 intakes/year, max credits per term
 const INTAKE_MONTHS = [
@@ -304,24 +281,18 @@ const dbaRemaining = computed(() => {
     }
     const remaining = []
     let creditsRem = 0
-    const modules = programmeStructure.value.length ? programmeStructure.value : Object.entries(DBA_STRUCTURE).map(([code, info]) => ({ code, ...info }))
-    for (const m of modules) {
-      if (!studentPassed.has(m.code)) {
-        remaining.push(m)
-        creditsRem += m.credits
+    for (const [code, info] of Object.entries(DBA_STRUCTURE)) {
+      if (!studentPassed.has(code)) {
+        remaining.push({ code, ...info })
+        creditsRem += info.credits
       }
     }
-    remMap[s.matrix_no] = { remaining, creditsRemaining: creditsRem, totalCredits: totalCredits(modules) }
+    remMap[s.matrix_no] = { remaining, creditsRemaining: creditsRem, totalCredits: 80 }
   }
   return remMap
 })
 
 const selectedProgramme = ref('')
-
-// Fetch live programme structure from API when programme selection changes
-watch(selectedProgramme, async (code) => {
-  await fetchProgrammeStructure(code)
-}, { immediate: true })
 
 // Keep the sidebar section list (SimpleLayout) in sync with the sections
 // below. Conditions mirror each section's v-if; Step 3 sections
@@ -359,7 +330,19 @@ const gradeScale = [
 ]
 
 // DBA modules (from live programmeStructure, falls back to hardcoded)
-const dbaModules = computed(() => programmeStructure.value.length ? programmeStructure.value : Object.entries(DBA_STRUCTURE).map(([code, info]) => ({ code, ...info })))
+const dbaModules = [
+  { code: 'DBA8601E', name: 'Advanced Business Research Methods', credits: 6 },
+  { code: 'DBA7106E', name: 'Advanced Marketing Management', credits: 4 },
+  { code: 'DBA7105E', name: 'Accounting and Finance for Decision Making', credits: 4 },
+  { code: 'DBA7102E', name: 'Innovation and Technology Management', credits: 4 },
+  { code: 'DBA7104E', name: 'Advanced Statistics and Decision Analysis', credits: 4 },
+  { code: 'DBA8302E', name: 'Business Process Management', credits: 3 },
+  { code: 'DBA8301E', name: 'Advanced Managerial Economics', credits: 3 },
+  { code: 'DBA7108E', name: 'Strategic Human Resource Management', credits: 4 },
+  { code: 'DBA7109E', name: 'Corporate Entrepreneurial Strategies', credits: 4 },
+  { code: 'DBA7110E', name: 'Advanced Strategic Management', credits: 4 },
+  { code: 'DBA7111E', name: 'Dissertation', credits: 40 },
+]
 
 const studentGrade = (student, code) => {
   const sub = (student.subjects || []).find(x => x.code === code)
@@ -368,7 +351,7 @@ const studentGrade = (student, code) => {
 
 const dbaPassedCredits = (student) => {
   let total = 0
-  for (const m of dbaModules.value) {
+  for (const m of dbaModules) {
     const g = studentGrade(student, m.code)
     if (g && isPass(g)) total += m.credits
   }
@@ -377,7 +360,7 @@ const dbaPassedCredits = (student) => {
 
 const dbaRemainingCredits = (student) => {
   let total = 0
-  for (const m of dbaModules.value) {
+  for (const m of dbaModules) {
     const g = studentGrade(student, m.code)
     if (!g || !isPass(g)) total += m.credits
   }
@@ -385,8 +368,8 @@ const dbaRemainingCredits = (student) => {
 }
 
 const dbaCourseCounts = (student) => {
-  const prog = programmeProgress(student, dbaModules.value)
-  return { passed: dbaModules.value.length - prog.remaining.length, remaining: prog.remaining.length }
+  const prog = programmeProgress(student, dbaModules)
+  return { passed: dbaModules.length - prog.remaining.length, remaining: prog.remaining.length }
 }
 
 const onGradeFiles = (e) => { gradeFiles.value = Array.from(e.target.files || []); gradePreview.value = null }
@@ -1690,7 +1673,7 @@ const openMailtoDraft = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(m, idx) in dbaModules.value" :key="m.code" class="style1" style="height: 17px;">
+                  <tr v-for="(m, idx) in dbaModules" :key="m.code" class="style1" style="height: 17px;">
                     <td class="px-2 py-1 border border-slate-300 text-slate-600 text-center text-[11px]">{{ idx + 1 }}</td>
                     <td class="px-2 py-1 border border-slate-300 text-left font-medium text-[11px]">{{ m.code }}</td>
                     <td class="px-2 py-1 border border-slate-300 text-left text-[11px]">{{ m.name }}</td>
