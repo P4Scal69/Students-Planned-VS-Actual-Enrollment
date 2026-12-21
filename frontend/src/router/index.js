@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import SimpleLayout from '../layouts/SimpleLayout.vue'
 import TcmsImportView from '../views/admin/enrolment/TcmsImportView.vue'
+import LoadHistoryView from '../views/admin/enrolment/LoadHistoryView.vue'
 import LoginView from '../views/auth/LoginView.vue'
 import RegisterView from '../views/auth/RegisterView.vue'
 import ForgotPasswordView from '../views/auth/ForgotPasswordView.vue'
@@ -20,6 +21,7 @@ const router = createRouter({
       children: [
         { path: '', redirect: '/imports' },
         { path: 'imports', name: 'imports', component: TcmsImportView, meta: { title: 'Plan vs Actual Comparison', requiresAuth: true } },
+        { path: 'load-history', name: 'load-history', component: LoadHistoryView, meta: { title: 'Load History', requiresAuth: true } },
         { path: 'change-password', name: 'change-password', component: ChangePasswordView, meta: { title: 'Change Password', requiresAuth: true } },
         { path: 'admin/users-management', name: 'admin-users-management', component: AdminPasswordManagementView, meta: { title: 'User Management', requiresAuth: true, requiresAdmin: true } },
         { path: 'admin/audit-log', name: 'admin-audit-log', component: AuditLogView, meta: { title: 'Audit Log', requiresAuth: true, requiresAdmin: true } },

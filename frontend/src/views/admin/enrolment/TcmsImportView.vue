@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, onBeforeUnmount, onMounted, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { usePageSectionsStore } from '../../../stores/pageSections'
 
@@ -20,7 +21,6 @@ const compareError = ref('')
 const resultFilter = ref('all')
 const sortBy = ref('id_asc')
 const reporting = ref(false)
-const authUser = ref(JSON.parse(localStorage.getItem('user') || 'null'))
 
 // Load History (per-user saved comparisons)
 const loadHistories = ref([])
@@ -306,12 +306,12 @@ const selectedProgramme = ref('')
 // below. Conditions mirror each section's v-if; Step 3 sections
 // (exam/progress/studyPlan) only appear once a grade file is uploaded.
 const pageSections = usePageSectionsStore()
+const route = useRoute()
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('compare', v), { immediate: true })
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('emailDraft', v), { immediate: true })
 watch(() => !!(gradePreview.value && compareResults.value), (v) => pageSections.setVisible('exam', v), { immediate: true })
 watch(() => !!(selectedProgramme.value === 'DBA-ODL' && gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
 watch(() => !!(gradePreview.value && subjectsMeta.value.length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
-watch(() => !!authUser, (v) => pageSections.setVisible('loadHistory', v), { immediate: true })
 onBeforeUnmount(() => pageSections.reset())
 
 // Auto-set examLevel from programme
@@ -1043,7 +1043,30 @@ const loadLoadHistories = async () => {
     loadingHistories.value = false
   }
 }
-onMounted(loadLoadHistories)
+onMounted(async () => {
+  await loadLoadHistories()
+  if (route.query.reload) {
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(import.meta.env.VITE_API_BASE_URL + `/api/admin/load-histories/${route.query.reload}`, {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json',
+          Authorization: token ? `Bearer ${token}` : '',
+        },
+      })
+      if (!res.ok) throw new Error('Failed to load history for reload')
+      const data = await res.json()
+      if (data?.history) {
+        reloadFromHistory(data.history)
+        // clear the reload query param without triggering navigation
+        history.replaceState(null, '', route.path)
+      }
+    } catch (e) {
+      compareError.value = e.message || 'Failed to reload comparison.'
+    }
+  }
+})
 
 const saveToLoadHistory = async (nameOverride) => {
   if (!compareResults.value?.rows) return
@@ -1301,51 +1324,6 @@ const openMailtoDraft = () => {
         </div>
         <div class="text-xs text-slate-500">TCMS Analysis of Student Grades export. Pass/Fail is based on the GRADE LETTER (score is reference only). Level auto-set from programme. Students without grades show as "No Result Yet".</div>
         <div v-if="gradeFiles.length" class="text-xs text-slate-600">{{ gradeFiles.length }} file(s): {{ gradeFiles.map(f => f.name).join(', ') }}</div>
-      </div>
-
-      <!-- Load History (per-user saved comparisons) -->
-      <div v-if="authUser" id="section-load-history" class="mt-6 -mx-4 lg:-mx-6 scroll-mt-4">
-        <div class="bg-slate-900 px-4 py-4 flex items-center justify-between gap-4">
-          <h2 class="font-semibold text-white">Load History — Saved Comparisons</h2>
-          <div class="flex items-center gap-2">
-            <button v-if="!loadingHistories" @click="loadLoadHistories" class="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-40" :disabled="loadingHistories">
-              {{ loadingHistories ? 'Loading...' : 'Refresh' }}
-            </button>
-            <button @click="showSaveHistoryDialog = true; newHistoryName.value = ''" class="px-3 py-1.5 text-xs bg-blue-900 text-white rounded hover:bg-blue-800">Save Current</button>
-          </div>
-        </div>
-        <div class="p-4 space-y-3 bg-white border border-slate-200 rounded-lg">
-          <div v-if="loadingHistories" class="flex items-center gap-2 text-sm text-slate-500">
-            <div class="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-            <span>Loading saved comparisons...</span>
-          </div>
-          <div v-else-if="loadHistories.length === 0" class="text-sm text-slate-500 text-center py-4">
-            No saved comparisons yet. Run a Plan vs Actual comparison and save it.
-          </div>
-          <div v-else class="divide-y divide-slate-100">
-            <div v-for="h in loadHistories" :key="h.id" class="p-3 rounded border border-slate-200 hover:bg-slate-50 transition-colors">
-              <div class="flex items-start justify-between gap-3">
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-baseline gap-2">
-                    <span class="font-semibold text-slate-900 text-sm truncate">{{ h.name }}</span>
-                    <span class="text-xs text-slate-400">{{ formatDate(h.updated_at) }}</span>
-                  </div>
-                  <div class="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
-                    <span v-if="h.selected_programme" class="bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-100">{{ h.selected_programme }}</span>
-                    <span v-if="h.grade_file_name" class="text-slate-400">•</span>
-                    <span v-if="h.grade_file_name" class="truncate max-w-[200px]">{{ h.grade_file_name }}</span>
-                    <span v-if="h.plan_file_name" class="text-slate-400">•</span>
-                    <span v-if="h.plan_file_name" class="truncate max-w-[200px]">{{ h.plan_file_name }}</span>
-                  </div>
-                </div>
-                <div class="flex items-center gap-1 ml-2">
-                  <button @click="reloadFromHistory(h)" class="px-2.5 py-1 bg-blue-900 text-white rounded text-[11px] hover:bg-blue-800" title="Reload this comparison">Reload</button>
-                  <button @click="deleteLoadHistory(h.id)" class="px-2.5 py-1 bg-red-600 text-white rounded text-[11px] hover:bg-red-700" title="Delete">Delete</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <!-- Individual previews (toggleable) - shown after upload -->
