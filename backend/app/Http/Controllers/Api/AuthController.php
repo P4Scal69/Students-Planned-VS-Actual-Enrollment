@@ -20,9 +20,9 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:100'],
         ]);
 
-        $studentRole = Role::where('name', 'student')->first();
+        $studentRole = Role::where('name', 'Programme Team')->first();
         if (! $studentRole) {
-            $studentRole = Role::firstOrCreate(['name' => 'student']);
+            $studentRole = Role::firstOrCreate(['name' => 'Programme Team']);
         }
 
         $user = User::create([

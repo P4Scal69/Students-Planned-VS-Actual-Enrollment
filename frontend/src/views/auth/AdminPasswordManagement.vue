@@ -117,7 +117,7 @@ const editStudents = computed(() => {
 })
 
 const selectedRole = computed(() => roles.value.find((r) => String(r.id) === String(editForm.value.role_id)))
-const isStudent = computed(() => selectedRole?.name === 'student')
+const isProgrammeTeam = computed(() => selectedRole?.name === 'Programme Team')
 
 const openEditModal = (user) => {
   closeResetModal()
@@ -139,8 +139,8 @@ const closeEditModal = () => {
 
 const saveEdit = async () => {
   if (!editingUser.value) return
-  if (isStudent.value && !editForm.value.student_id) {
-    actionError.value = 'Select a student profile for student accounts.'
+  if (isProgrammeTeam.value && !editForm.value.student_id) {
+    actionError.value = 'Select a student profile for Programme Team accounts.'
     return
   }
 
@@ -151,7 +151,7 @@ const saveEdit = async () => {
       name: editForm.value.name,
       role_id: Number(editForm.value.role_id),
       status: 'active',
-      student_id: isStudent.value ? Number(editForm.value.student_id) : null,
+      student_id: isProgrammeTeam.value ? Number(editForm.value.student_id) : null,
     })
     success.value = `User ${editForm.value.name} updated.`
     closeEditModal()
@@ -411,7 +411,7 @@ const deleteUser = async (user) => {
                 </div>
             </div>
 
-          <div v-if="isStudent">
+          <div v-if="isProgrammeTeam">
             <label class="block text-sm font-medium text-slate-700 mb-1">Student Profile</label>
             <select
               v-model="editForm.student_id"

@@ -86,9 +86,9 @@ class StudentController extends Controller
             return response()->json(['message' => 'Student ID already exists.', 'errors' => ['student_number' => ['This student number is already assigned.']]], 422);
         }
 
-        $studentRole = Role::where('name', 'student')->first();
+        $studentRole = Role::where('name', 'Programme Team')->first();
         if (!$studentRole) {
-            return response()->json(['message' => 'Student role is not configured.'], 422);
+            return response()->json(['message' => 'Programme Team role is not configured.'], 422);
         }
 
         $data['student_code'] = $studentCode;
@@ -394,7 +394,7 @@ class StudentController extends Controller
 
             $student->delete();
 
-            if ($user && $user->role?->name === 'student') {
+            if ($user && $user->role?->name === 'Programme Team') {
                 $user->tokens()->delete();
                 $user->delete();
             }

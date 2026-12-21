@@ -60,7 +60,7 @@ class UserManagementController extends Controller
             }
         }
 
-        if ($role?->name === 'student') {
+        if ($role?->name === 'Programme Team') {
             if (empty($data['student_id'])) {
                 return response()->json(['message' => 'Student users must be linked to a student profile.', 'errors' => ['student_id' => ['Select a student profile.']]], 422);
             }
@@ -111,7 +111,7 @@ class UserManagementController extends Controller
             }
         }
 
-        if ($role?->name === 'student') {
+        if ($role?->name === 'Programme Team') {
             // allow keeping existing linked student
             $currentStudentId = $user->student?->id;
             if (!$studentId && $currentStudentId) $studentId = $currentStudentId;

@@ -25,7 +25,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
-        $studentRole = Role::firstOrCreate(['name' => 'student']);
+        $studentRole = Role::firstOrCreate(['name' => 'Programme Team']);
 
         $admin = User::create([
             'role_id' => $adminRole->id,

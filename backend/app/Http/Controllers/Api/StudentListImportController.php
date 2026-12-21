@@ -98,8 +98,8 @@ class StudentListImportController extends Controller
         $academicStatus = $data['academic_status'] ?? 'active';
         $skipExisting = $request->boolean('skip_existing', true);
 
-        $studentRole = Role::where('name','student')->first();
-        if (!$studentRole) return response()->json(['message' => 'Student role is not configured.'], 422);
+        $studentRole = Role::where('name','Programme Team')->first();
+        if (!$studentRole) return response()->json(['message' => 'Programme Team role is not configured.'], 422);
 
         $created = 0; $skipped = 0; $errors = [];
         DB::transaction(function () use ($parsed,$programme,$curriculum,$intake,$studyMode,$academicStatus,$skipExisting,$studentRole,$request,&$created,&$skipped,&$errors) {
@@ -113,8 +113,8 @@ class StudentListImportController extends Controller
                     continue;
                 }
 
-                $studentRole = Role::where('name','student')->first();
-                if (!$studentRole) { $errors[] = ['row'=>$idx+1,'matrix_no'=>$matrix,'error'=>'Student role not configured.']; continue; }
+                $studentRole = Role::where('name','Programme Team')->first();
+                if (!$studentRole) { $errors[] = ['row'=>$idx+1,'matrix_no'=>$matrix,'error'=>'Programme Team role not configured.']; continue; }
 
                 $user = User::create([
                     'role_id' => $studentRole->id,

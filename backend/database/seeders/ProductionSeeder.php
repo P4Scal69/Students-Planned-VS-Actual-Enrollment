@@ -12,7 +12,7 @@ class ProductionSeeder extends Seeder
     public function run(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
-        Role::firstOrCreate(['name' => 'student']);
+        Role::firstOrCreate(['name' => 'Programme Team']);
 
         $password = 'Admin123';
 
@@ -28,7 +28,7 @@ class ProductionSeeder extends Seeder
 
         $this->command?->info('Production seeding complete.');
         $this->command?->info('Created role: admin');
-        $this->command?->info('Created role: student');
+        $this->command?->info('Created role: Programme Team');
         $this->command?->info(sprintf(
             'Created admin user: %s (status: active)',
             $admin->name,
