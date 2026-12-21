@@ -312,7 +312,6 @@ watch(() => !!(gradePreview.value && compareResults.value), (v) => pageSections.
 watch(() => !!(selectedProgramme.value === 'DBA-ODL' && gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
 watch(() => !!(gradePreview.value && subjectsMeta.value.length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
 onBeforeUnmount(() => pageSections.reset())
-onMounted(loadLoadHistories)
 
 // Auto-set examLevel from programme
 const examLevel = computed(() => {
@@ -1044,6 +1043,7 @@ const loadLoadHistories = async () => {
     loadingHistories.value = false
   }
 }
+onMounted(loadLoadHistories)
 
 const saveToLoadHistory = async () => {
   if (!compareResults.value?.rows) return
