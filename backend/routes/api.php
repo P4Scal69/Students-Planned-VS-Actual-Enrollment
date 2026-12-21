@@ -79,6 +79,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('load-histories', [LoadHistoryController::class, 'store']);
         Route::get('load-histories/{loadHistory}', [LoadHistoryController::class, 'show']);
         Route::put('load-histories/{loadHistory}', [LoadHistoryController::class, 'update']);
+        Route::patch('load-histories/{loadHistory}', [LoadHistoryController::class, 'update']);
         Route::delete('load-histories/{loadHistory}', [LoadHistoryController::class, 'destroy']);
     });
 
