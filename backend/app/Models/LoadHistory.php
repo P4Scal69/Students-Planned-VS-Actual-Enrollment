@@ -16,6 +16,7 @@ class LoadHistory extends Model
         'grade_file_name',
         'plan_file_name',
         'selected_programme',
+        'notes',
         'compare_results',
         'grade_preview',
         'intake_overrides',
@@ -25,6 +26,7 @@ class LoadHistory extends Model
         'compare_results' => 'array',
         'grade_preview' => 'array',
         'intake_overrides' => 'array',
+        'notes' => 'string',
     ];
 
     public function user(): BelongsTo

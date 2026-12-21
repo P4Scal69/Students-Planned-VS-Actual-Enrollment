@@ -13,7 +13,7 @@ class LoadHistoryController extends Controller
     {
         $histories = LoadHistory::forUser(Auth::id())
             ->orderByDesc('updated_at')
-            ->get(['id', 'name', 'grade_file_name', 'plan_file_name', 'selected_programme', 'created_at', 'updated_at']);
+            ->get(['id', 'name', 'grade_file_name', 'plan_file_name', 'selected_programme', 'notes', 'created_at', 'updated_at']);
 
         return response()->json(['histories' => $histories]);
     }
@@ -25,6 +25,7 @@ class LoadHistoryController extends Controller
             'grade_file_name' => ['nullable', 'string', 'max:255'],
             'plan_file_name' => ['nullable', 'string', 'max:255'],
             'selected_programme' => ['nullable', 'string', 'max:50'],
+            'notes' => ['nullable', 'string'],
             'compare_results' => ['required', 'array'],
             'grade_preview' => ['nullable', 'array'],
             'intake_overrides' => ['nullable', 'array'],
@@ -36,6 +37,7 @@ class LoadHistoryController extends Controller
             'grade_file_name' => $validated['grade_file_name'] ?? null,
             'plan_file_name' => $validated['plan_file_name'] ?? null,
             'selected_programme' => $validated['selected_programme'] ?? null,
+            'notes' => $validated['notes'] ?? null,
             'compare_results' => $validated['compare_results'],
             'grade_preview' => $validated['grade_preview'] ?? null,
             'intake_overrides' => $validated['intake_overrides'] ?? null,
@@ -64,10 +66,17 @@ class LoadHistoryController extends Controller
 
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
+            'notes' => ['sometimes', 'string'],
         ]);
 
         if (isset($validated['name'])) {
             $loadHistory->name = $validated['name'];
+        }
+        if (isset($validated['notes'])) {
+            $loadHistory->notes = $validated['notes'];
+        }
+
+        if ($loadHistory->isDirty()) {
             $loadHistory->save();
         }
 

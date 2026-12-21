@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Clock, Trash2, RefreshCw, Play } from '@lucide/vue'
+import { Clock, Trash2, RefreshCw, Play, Edit2, Save, X } from '@lucide/vue'
 import api from '../../../api/client'
 
 const router = useRouter()
@@ -10,6 +10,9 @@ const route = useRoute()
 const histories = ref([])
 const loading = ref(false)
 const deleting = ref(null)
+const savingNote = ref(null)
+const editingNoteId = ref(null)
+const noteText = ref('')
 const error = ref('')
 const message = ref('')
 
@@ -45,6 +48,35 @@ const deleteHistory = async (id) => {
   }
 }
 
+const startEditNote = (history) => {
+  editingNoteId.value = history.id
+  noteText.value = history.notes || ''
+  error.value = ''
+}
+
+const cancelEditNote = () => {
+  editingNoteId.value = null
+  noteText.value = ''
+}
+
+const saveNote = async (id) => {
+  savingNote.value = id
+  try {
+    const res = await api.patch(`/admin/load-histories/${id}`, { notes: noteText.value })
+    const updated = histories.find(h => h.id === id)
+    if (updated) {
+      updated.notes = res.data.history?.notes ?? noteText.value
+    }
+    message.value = 'Note saved.'
+    editingNoteId.value = null
+    noteText.value = ''
+  } catch (e) {
+    error.value = e.message || 'Failed to save note.'
+  } finally {
+    savingNote.value = null
+  }
+}
+
 const formatDate = (iso) => {
   if (!iso) return '-'
   try {
@@ -52,6 +84,17 @@ const formatDate = (iso) => {
   } catch {
     return iso
   }
+}
+
+const fileList = (gradeFileName, planFileName) => {
+  const files = []
+  if (gradeFileName) {
+    gradeFileName.split(', ').forEach(f => { if (f.trim()) files.push({ label: f.trim(), type: 'grade' }) })
+  }
+  if (planFileName) {
+    planFileName.split(', ').forEach(f => { if (f.trim()) files.push({ label: f.trim(), type: 'plan' }) })
+  }
+  return files
 }
 
 onMounted(loadHistories)
@@ -106,6 +149,7 @@ onMounted(loadHistories)
               <th class="px-4 py-3 font-medium">Name</th>
               <th class="px-4 py-3 font-medium">Programme</th>
               <th class="px-4 py-3 font-medium">Files</th>
+              <th class="px-4 py-3 font-medium">Notes</th>
               <th class="px-4 py-3 font-medium">Saved</th>
               <th class="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
@@ -113,23 +157,64 @@ onMounted(loadHistories)
           <tbody class="divide-y divide-slate-100">
             <tr v-for="h in histories" :key="h.id" class="hover:bg-slate-50 transition-colors">
               <td class="px-4 py-3">
-                <div class="font-medium text-slate-900">{{ h.name }}</div>
+                <div class="font-medium text-slate-900 truncate max-w-[200px]">{{ h.name }}</div>
               </td>
               <td class="px-4 py-3 text-slate-600">
                 {{ h.selected_programme || '—' }}
               </td>
               <td class="px-4 py-3 text-slate-600">
-                <div v-if="h.grade_file_name || h.plan_file_name" class="text-xs truncate max-w-[200px]">
-                  {{ h.grade_file_name || '' }}{{ (h.grade_file_name && h.plan_file_name) ? ' + ' : '' }}{{ h.plan_file_name || '' }}
+                <div v-if="fileList(h.grade_file_name, h.plan_file_name).length" class="text-xs space-y-1">
+                  <ol class="list-decimal list-inside pl-2 text-slate-600 space-y-0.5">
+                    <li v-for="(f, idx) in fileList(h.grade_file_name, h.plan_file_name)" :key="idx">
+                      {{ f.label }}
+                    </li>
+                  </ol>
                 </div>
                 <div v-else class="text-xs text-slate-400">—</div>
+              </td>
+              <td class="px-4 py-3">
+                <div v-if="editingNoteId.value === h.id" class="flex flex-col gap-1">
+                  <textarea
+                    v-model="noteText.value"
+                    rows="2"
+                    class="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none"
+                    :placeholder="'Add a note for ' + h.name"
+                  ></textarea>
+                  <div class="flex items-center gap-2">
+                    <button
+                      @click="saveNote(h.id)"
+                      :disabled="savingNote.value === h.id"
+                      class="px-3 py-1 bg-blue-900 text-white rounded text-xs hover:bg-blue-800 disabled:opacity-60 flex items-center gap-1"
+                    >
+                      <Save class="w-3 h-3" /> Save
+                    </button>
+                    <button
+                      @click="cancelEditNote"
+                      class="px-3 py-1 text-slate-500 hover:text-red-600 rounded text-xs hover:bg-red-50 flex items-center gap-1"
+                    >
+                      <X class="w-3 h-3" /> Cancel
+                    </button>
+                  </div>
+                </div>
+                <div v-else class="flex items-center gap-2">
+                  <span class="text-sm text-slate-600 truncate max-w-[220px]">
+                    {{ h.notes || 'Add a note...' }}
+                  </span>
+                  <button
+                    @click="startEditNote(h)"
+                    class="text-slate-400 hover:text-blue-600 p-1 rounded hover:bg-blue-50 flex-shrink-0"
+                    title="Edit note"
+                  >
+                    <Edit2 class="w-3 h-3" />
+                  </button>
+                </div>
               </td>
               <td class="px-4 py-3 text-slate-600">{{ formatDate(h.updated_at) }}</td>
               <td class="px-4 py-3 text-right">
                 <button
                   @click="reloadIntoComparison(h.id)"
                   :disabled="loading || deleting === h.id"
-                  class="flex items-center gap-1 px-3 py-1.5 bg-blue-900 text-white rounded text-xs hover:bg-blue-800 disabled:opacity-60 transition-colors"
+                  class="w-20 h-10 bg-blue-900 text-white rounded text-[10px] font-medium hover:bg-blue-800 disabled:opacity-60 transition-colors flex items-center justify-center gap-1 flex-shrink-0"
                   title="Reload into comparison"
                 >
                   <Play class="w-3 h-3" />
@@ -138,10 +223,10 @@ onMounted(loadHistories)
                 <button
                   @click="deleteHistory(h.id)"
                   :disabled="loading || deleting === h.id"
-                  class="ml-2 px-3 py-1.5 bg-red-600 text-white rounded text-xs hover:bg-red-700 disabled:opacity-60 transition-colors"
+                  class="ml-2 w-10 h-10 bg-red-600 rounded hover:bg-red-700 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
                   title="Delete"
                 >
-                  <Trash2 class="w-3 h-3" />
+                  <Trash2 class="w-4 h-4" />
                 </button>
               </td>
             </tr>
