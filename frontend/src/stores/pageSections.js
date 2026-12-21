@@ -13,7 +13,6 @@ export const usePageSectionsStore = defineStore('pageSections', {
       exam: false,
       progress: false,
       studyPlan: false,
-      loadHistory: true,
     },
   }),
   actions: {
@@ -28,7 +27,6 @@ export const usePageSectionsStore = defineStore('pageSections', {
         exam: false,
         progress: false,
         studyPlan: false,
-        loadHistory: true,
       }
     },
   },

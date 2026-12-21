@@ -23,7 +23,6 @@ const SECTION_LINKS = [
   { id: 'section-exam', label: 'Exam Results', key: 'exam' },
   { id: 'section-progress', label: 'Programme Progress', key: 'progress' },
   { id: 'section-study-plan', label: 'Study Plan', key: 'studyPlan' },
-  { id: 'section-load-history', label: 'Load History', key: 'loadHistory' },
 ]
 const visibleSections = computed(() => SECTION_LINKS.filter(s => pageSections.visible[s.key]))
 const scrollToSection = (id) => {
@@ -31,16 +30,9 @@ const scrollToSection = (id) => {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-const handleSectionClick = (section) => {
-  if (section.key === 'loadHistory') {
-    router.push('/load-history')
-  } else {
-    scrollToSection(section.id)
-  }
-}
-
 const nav = [
   { label: 'Data Import', to: '/imports', icon: Upload },
+  { label: 'Load History', to: '/load-history', icon: History },
 ]
 
 const settingsNav = computed(() => [
@@ -124,7 +116,7 @@ onMounted(loadUser)
           <button
             v-for="section in visibleSections"
             :key="section.id"
-            @click="handleSectionClick(section)"
+            @click="scrollToSection(section.id)"
             class="flex w-full items-center px-3 py-2 rounded-lg text-left text-sm transition-colors"
             :class="activeSection === section.id ? 'bg-blue-700 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'"
           >
