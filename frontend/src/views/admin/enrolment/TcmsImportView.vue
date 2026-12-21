@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onBeforeUnmount, onMounted, nextTick } from 'vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { usePageSectionsStore } from '../../../stores/pageSections'
 
@@ -20,6 +20,14 @@ const compareError = ref('')
 const resultFilter = ref('all')
 const sortBy = ref('id_asc')
 const reporting = ref(false)
+const authUser = ref(JSON.parse(localStorage.getItem('user') || 'null'))
+
+// Load History (per-user saved comparisons)
+const loadHistories = ref([])
+const loadingHistories = ref(false)
+const savingHistory = ref(false)
+const showSaveHistoryDialog = ref(false)
+const newHistoryName = ref('')
 
 // Email draft (mailto:)
 const emailDraftFilter = ref('not_enrolled')
@@ -304,6 +312,7 @@ watch(() => !!(gradePreview.value && compareResults.value), (v) => pageSections.
 watch(() => !!(selectedProgramme.value === 'DBA-ODL' && gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
 watch(() => !!(gradePreview.value && subjectsMeta.value.length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
 onBeforeUnmount(() => pageSections.reset())
+onMounted(loadLoadHistories)
 
 // Auto-set examLevel from programme
 const examLevel = computed(() => {
@@ -997,6 +1006,13 @@ const doPlanActualCompare = async () => {
     if (data?.error) throw new Error(data.error)
     compareResults.value = data
     subjectsMeta.value = data.subjects_meta || subjectsMeta.value
+
+    // Auto-save to load history after successful comparison
+    if (data?.rows?.length) {
+      const defaultName = `Plan vs Actual — ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+      newHistoryName.value = defaultName
+      showSaveHistoryDialog.value = true
+    }
   } catch (e) {
     if (e.name === 'AbortError') {
       compareError.value = 'Comparison timed out (180s). Try fewer/smaller files.'
@@ -1005,6 +1021,101 @@ const doPlanActualCompare = async () => {
     }
   } finally {
     comparing.value = false
+  }
+}
+
+const loadLoadHistories = async () => {
+  loadingHistories.value = true
+  try {
+    const token = localStorage.getItem('token')
+    const res = await fetch(import.meta.env.VITE_API_BASE_URL + '/api/admin/load-histories', {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json',
+        Authorization: token ? `Bearer ${token}` : '',
+      },
+    })
+    if (!res.ok) throw new Error('Failed to load history')
+    const data = await res.json()
+    loadHistories.value = data.histories || []
+  } catch (e) {
+    loadHistories.value = []
+  } finally {
+    loadingHistories.value = false
+  }
+}
+
+const saveToLoadHistory = async () => {
+  if (!compareResults.value?.rows) return
+  savingHistory.value = true
+  try {
+    const token = localStorage.getItem('token')
+    const res = await fetch(import.meta.env.VITE_API_BASE_URL + '/api/admin/load-histories', {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: token ? `Bearer ${token}` : '',
+      },
+      body: JSON.stringify({
+        name: newHistoryName.value.trim() || 'Untitled Comparison',
+        grade_file_name: gradeFiles.value.map(f => f.name).join(', ') || null,
+        plan_file_name: planFiles.value.map(f => f.name).join(', ') || null,
+        selected_programme: selectedProgramme.value || null,
+        compare_results: compareResults.value,
+        grade_preview: gradePreview.value || null,
+        intake_overrides: intakeOverrides.value,
+      }),
+    })
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      throw new Error(errData?.error || errData?.message || 'Failed to save to history')
+    }
+    const data = await res.json()
+    showSaveHistoryDialog.value = false
+    newHistoryName.value = ''
+    await loadLoadHistories()
+    compareError.value = ''
+  } catch (e) {
+    compareError.value = e.message || 'Failed to save to load history.'
+  } finally {
+    savingHistory.value = false
+  }
+}
+
+const reloadFromHistory = (history) => {
+  if (!history) return
+  compareResults.value = history.compare_results || null
+  gradePreview.value = history.grade_preview || null
+  subjectsMeta.value = (history.compare_results?.subjects_meta) || []
+  selectedProgramme.value = history.selected_programme || ''
+  intakeOverrides.value = history.intake_overrides || {}
+  compareError.value = ''
+}
+
+const deleteLoadHistory = async (id) => {
+  if (!window.confirm('Delete this saved comparison?')) return
+  try {
+    const token = localStorage.getItem('token')
+    await fetch(import.meta.env.VITE_API_BASE_URL + `/api/admin/load-histories/${id}`, {
+      method: 'DELETE',
+      headers: {
+        'Accept': 'application/json',
+        Authorization: token ? `Bearer ${token}` : '',
+      },
+    })
+    await loadLoadHistories()
+  } catch (e) {
+    compareError.value = e.message || 'Failed to delete history.'
+  }
+}
+
+const formatDate = (iso) => {
+  if (!iso) return '-'
+  try {
+    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return iso
   }
 }
 
@@ -1192,7 +1303,50 @@ const openMailtoDraft = () => {
         <div v-if="gradeFiles.length" class="text-xs text-slate-600">{{ gradeFiles.length }} file(s): {{ gradeFiles.map(f => f.name).join(', ') }}</div>
       </div>
 
-      <div v-if="compareError" class="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm">{{ compareError }}</div>
+      <!-- Load History (per-user saved comparisons) -->
+      <div v-if="authUser" id="section-load-history" class="mt-6 -mx-4 lg:-mx-6 scroll-mt-4">
+        <div class="bg-slate-900 px-4 py-4 flex items-center justify-between gap-4">
+          <h2 class="font-semibold text-white">Load History — Saved Comparisons</h2>
+          <div class="flex items-center gap-2">
+            <button v-if="!loadingHistories" @click="loadLoadHistories" class="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-40" :disabled="loadingHistories">
+              {{ loadingHistories ? 'Loading...' : 'Refresh' }}
+            </button>
+            <button @click="showSaveHistoryDialog = true; newHistoryName.value = ''" class="px-3 py-1.5 text-xs bg-blue-900 text-white rounded hover:bg-blue-800">Save Current</button>
+          </div>
+        </div>
+        <div class="p-4 space-y-3 bg-white border border-slate-200 rounded-lg">
+          <div v-if="loadingHistories" class="flex items-center gap-2 text-sm text-slate-500">
+            <div class="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+            <span>Loading saved comparisons...</span>
+          </div>
+          <div v-else-if="loadHistories.length === 0" class="text-sm text-slate-500 text-center py-4">
+            No saved comparisons yet. Run a Plan vs Actual comparison and save it.
+          </div>
+          <div v-else class="divide-y divide-slate-100">
+            <div v-for="h in loadHistories" :key="h.id" class="p-3 rounded border border-slate-200 hover:bg-slate-50 transition-colors">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-baseline gap-2">
+                    <span class="font-semibold text-slate-900 text-sm truncate">{{ h.name }}</span>
+                    <span class="text-xs text-slate-400">{{ formatDate(h.updated_at) }}</span>
+                  </div>
+                  <div class="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                    <span v-if="h.selected_programme" class="bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-100">{{ h.selected_programme }}</span>
+                    <span v-if="h.grade_file_name" class="text-slate-400">•</span>
+                    <span v-if="h.grade_file_name" class="truncate max-w-[200px]">{{ h.grade_file_name }}</span>
+                    <span v-if="h.plan_file_name" class="text-slate-400">•</span>
+                    <span v-if="h.plan_file_name" class="truncate max-w-[200px]">{{ h.plan_file_name }}</span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 ml-2">
+                  <button @click="reloadFromHistory(h)" class="px-2.5 py-1 bg-blue-900 text-white rounded text-[11px] hover:bg-blue-800" title="Reload this comparison">Reload</button>
+                  <button @click="deleteLoadHistory(h.id)" class="px-2.5 py-1 bg-red-600 text-white rounded text-[11px] hover:bg-red-700" title="Delete">Delete</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- Individual previews (toggleable) - shown after upload -->
       <div v-if="planPreview || actualPreview || gradePreview" class="space-y-3 mt-4 pt-4 border-t border-slate-200">
@@ -1911,6 +2065,22 @@ const openMailtoDraft = () => {
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Save History Dialog -->
+  <div v-if="showSaveHistoryDialog" class="fixed inset-0 z-50 flex items-center justify-center">
+    <div class="fixed inset-0 bg-black/40 backdrop-blur-sm" @click="showSaveHistoryDialog = false"></div>
+    <div class="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl relative z-10">
+      <h3 class="text-lg font-semibold text-slate-900 mb-4">Save Comparison to History</h3>
+      <div class="mb-4">
+        <label class="block text-xs font-medium text-slate-700 mb-1">Name</label>
+        <input v-model="newHistoryName" type="text" class="w-full px-3 py-2 border border-slate-200 rounded text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" placeholder="e.g. Semester 1 2025 Plan vs Actual" />
+      </div>
+      <div class="flex items-center gap-2">
+        <button @click="showSaveHistoryDialog = false; newHistoryName.value = ''" class="px-4 py-2 text-slate-600 bg-slate-100 rounded hover:bg-slate-200 text-sm">Cancel</button>
+        <button @click="saveToLoadHistory" :disabled="savingHistory" class="px-4 py-2 bg-blue-900 text-white rounded hover:bg-blue-800 disabled:opacity-40 text-sm">{{ savingHistory ? 'Saving...' : 'Save' }}</button>
       </div>
     </div>
   </div>

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\ComparisonController;
 use App\Http\Controllers\Api\EnrolmentController;
 use App\Http\Controllers\Api\EnrolmentRecordController;
 use App\Http\Controllers\Api\GradeAnalysisController;
+use App\Http\Controllers\Api\LoadHistoryController;
 use App\Http\Controllers\Api\PlanActualCompareController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\StudyPlanController;
@@ -72,6 +73,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::post('study-plan-import/preview', [StudyPlanImportController::class, 'preview']);
         Route::post('study-plan-import', [StudyPlanImportController::class, 'import']);
+
+        // ===== Load History (per-user saved comparisons) =====
+        Route::get('load-histories', [LoadHistoryController::class, 'index']);
+        Route::post('load-histories', [LoadHistoryController::class, 'store']);
+        Route::get('load-histories/{loadHistory}', [LoadHistoryController::class, 'show']);
+        Route::put('load-histories/{loadHistory}', [LoadHistoryController::class, 'update']);
+        Route::delete('load-histories/{loadHistory}', [LoadHistoryController::class, 'destroy']);
     });
 
     // ===== Admin-only: User Management =====
