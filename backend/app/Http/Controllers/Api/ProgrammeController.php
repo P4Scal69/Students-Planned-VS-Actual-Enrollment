@@ -3,122 +3,199 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Programme;
 use App\Models\Curriculum;
+use App\Models\CurriculumSubject;
+use App\Models\Programme;
+use App\Models\Subject;
+use App\Models\SubjectCategory;
+use App\Models\SubjectPrerequisite;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Carbon\Carbon;
 
 class ProgrammeController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Programme::withCount(['curriculums', 'students']);
+        $query = Programme::withCount('curriculums as curriculum_count')
+            ->withCount('students');
 
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('code', 'like', "%{$search}%")
-                  ->orWhere('name', 'like', "%{$search}%");
+                    ->orWhere('name', 'like', "%{$search}%");
             });
         }
-        if ($request->filled('status')) {
-            $query->where('status', $request->query('status'));
-        }
 
-        $programmes = $query->orderBy('code')->paginate($request->integer('per_page', 10));
-
-        return response()->json([
-            'programmes' => $programmes,
-            'filters' => [
-                'statuses' => ['active', 'inactive'],
-            ],
+        $programmes = $query->orderBy('code')->get([
+            'id', 'code', 'name', 'level', 'status', 'created_at',
         ]);
+
+        return response()->json(['programmes' => $programmes]);
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:20', 'unique:programmes,code'],
+            'code' => ['required', 'string', 'max:50', 'unique:programmes,code'],
             'name' => ['required', 'string', 'max:255'],
-            'level' => ['nullable', 'string', 'max:100'],
+            'level' => ['required', Rule::in(['UG', 'PG'])],
             'status' => ['required', Rule::in(['active', 'inactive'])],
         ]);
 
         $programme = Programme::create($data);
 
-        // Auto-create default curriculum
-        $year = Carbon::now()->year;
-        $intakeMonth = Carbon::now()->month < 6 ? '01' : '07';
-        
-        Curriculum::create([
-            'programme_id' => $programme->id,
-            'code' => "{$programme->code}-CUR-{$year}",
-            'version' => (string) $year,
-            'effective_intake' => "{$year}/{$intakeMonth}",
-            'total_semesters' => 12,
-            'total_credit_hours' => 0,
-            'status' => 'active',
-        ]);
-
         return response()->json([
-            'message' => 'Programme created successfully with default curriculum.',
-            'programme' => $programme->fresh()->loadCount(['curriculums', 'students']),
+            'message' => 'Programme created successfully.',
+            'programme' => $programme,
         ], 201);
-    }
-
-    public function show(Programme $programme)
-    {
-        $programme->loadCount(['students', 'curriculums']);
-
-        return response()->json(['programme' => $programme]);
     }
 
     public function update(Request $request, Programme $programme)
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:20', Rule::unique('programmes', 'code')->ignore($programme->id)],
             'name' => ['required', 'string', 'max:255'],
-            'level' => ['nullable', 'string', 'max:100'],
+            'level' => ['required', Rule::in(['UG', 'PG'])],
             'status' => ['required', Rule::in(['active', 'inactive'])],
         ]);
 
         $programme->update($data);
+
         return response()->json([
             'message' => 'Programme updated successfully.',
-            'programme' => $programme->fresh()->loadCount(['curriculums', 'students']),
+            'programme' => $programme->fresh(),
         ]);
     }
 
-    public function destroy(Programme $programme)
+    public function destroy(Request $request, Programme $programme)
     {
-        $programme->load(['students', 'curriculums.students', 'curriculums.studyPlans']);
-
-        if ($programme->students->count() > 0) {
+        if ($programme->students()->exists()) {
             return response()->json([
-                'message' => 'Cannot delete a programme that has linked students. Deactivate it instead.',
+                'message' => 'Cannot delete programme with enrolled students.',
             ], 422);
         }
 
-        // Delete curriculums that have no students/study plans
-        foreach ($programme->curriculums as $curriculum) {
-            if ($curriculum->students->count() > 0 || $curriculum->studyPlans->count() > 0) {
-                return response()->json([
-                    'message' => 'Cannot delete programme: curriculum "'.$curriculum->code.'" has linked students or study plans.',
-                ], 422);
-            }
-            $curriculum->delete();
-        }
-
         $programme->delete();
+
         return response()->json(['message' => 'Programme deleted successfully.']);
     }
 
-    public function deactivate(Programme $programme)
+    public function structure(Request $request, Programme $programme)
     {
-        $programme->update(['status' => 'inactive']);
+        $curriculum = $programme->curriculums()->where('status', 'active')->orderByDesc('version')->first();
+
+        if (!$curriculum) {
+            return response()->json([
+                'programme' => $programme,
+                'curriculum' => null,
+                'subjects' => [],
+                'prerequisites' => [],
+            ]);
+        }
+
+        $subjects = $curriculum->curriculumSubjects()->with('subject')->orderBy('semester_no')->orderBy('sort_order')->get()->map(function ($cs) {
+            return [
+                'id' => $cs->id,
+                'code' => $cs->subject->code,
+                'name' => $cs->subject->name,
+                'credits' => $cs->credit_hours,
+                'semester_no' => $cs->semester_no,
+                'is_compulsory' => $cs->is_compulsory,
+                'sort_order' => $cs->sort_order,
+            ];
+        });
+
+        $prerequisites = $curriculum->subjectPrerequisites()->with(['subject', 'prerequisiteSubject'])->get()->map(function ($pr) {
+            return [
+                'subject_code' => $pr->subject->code,
+                'prerequisite_code' => $pr->prerequisite_subject->code,
+            ];
+        });
+
         return response()->json([
-            'message' => 'Programme deactivated successfully.',
-            'programme' => $programme->fresh()->loadCount(['curriculums', 'students']),
+            'programme' => $programme,
+            'curriculum' => $curriculum,
+            'subjects' => $subjects,
+            'prerequisites' => $prerequisites,
         ]);
+    }
+
+    public function updateStructure(Request $request, Programme $programme)
+    {
+        $data = $request->validate([
+            'subjects' => ['required', 'array'],
+            'subjects.*.code' => ['required', 'string', 'max:50'],
+            'subjects.*.name' => ['required', 'string', 'max:255'],
+            'subjects.*.credits' => ['required', 'integer', 'min:1', 'max:99'],
+            'subjects.*.semester_no' => ['required', 'integer', 'min:1', 'max:20'],
+            'subjects.*.is_compulsory' => ['sometimes', 'boolean'],
+            'prerequisites' => ['sometimes', 'array'],
+            'prerequisites.*.subject_code' => ['required', 'string', 'max:50'],
+            'prerequisites.*.prerequisite_code' => ['required', 'string', 'max:50'],
+        ]);
+
+        DB::transaction(function () use ($programme, $data) {
+            $curriculum = $programme->curriculums()->where('status', 'active')->orderByDesc('version')->first();
+
+            if (!$curriculum) {
+                $curriculum = Curriculum::create([
+                    'programme_id' => $programme->id,
+                    'code' => $programme->code . '-CUR-' . date('Y'),
+                    'version' => date('Y'),
+                    'effective_intake' => date('Y') . '/01',
+                    'total_semesters' => max(array_column($data['subjects'], 'semester_no')),
+                    'total_credit_hours' => array_sum(array_column($data['subjects'], 'credits')),
+                    'status' => 'active',
+                ]);
+            } else {
+                $curriculum->update([
+                    'total_semesters' => max(array_column($data['subjects'], 'semester_no')),
+                    'total_credit_hours' => array_sum(array_column($data['subjects'], 'credits')),
+                ]);
+            }
+
+            // Replace all curriculum subjects
+            CurriculumSubject::where('curriculum_id', $curriculum->id)->delete();
+            SubjectPrerequisite::where('curriculum_id', $curriculum->id)->delete();
+
+            $subjectMap = [];
+            $sort = 1;
+            foreach ($data['subjects'] as $s) {
+                $subject = Subject::updateOrCreate(
+                    ['code' => $s['code']],
+                    [
+                        'name' => $s['name'],
+                        'default_credit_hours' => $s['credits'],
+                        'status' => 'active',
+                    ]
+                );
+                $subjectMap[$s['code']] = $subject->id;
+
+                CurriculumSubject::create([
+                    'curriculum_id' => $curriculum->id,
+                    'subject_id' => $subject->id,
+                    'subject_category_id' => SubjectCategory::where('code', 'CORE')->first()->id,
+                    'semester_no' => $s['semester_no'],
+                    'credit_hours' => $s['credits'],
+                    'is_compulsory' => $s['is_compulsory'] ?? true,
+                    'is_elective' => false,
+                    'is_one_time_requirement' => false,
+                    'sort_order' => $sort++,
+                ]);
+            }
+
+            // Create prerequisites
+            foreach (($data['prerequisites'] ?? []) as $pr) {
+                if (isset($subjectMap[$pr['subject_code']]) && isset($subjectMap[$pr['prerequisite_code']])) {
+                    SubjectPrerequisite::create([
+                        'curriculum_id' => $curriculum->id,
+                        'subject_id' => $subjectMap[$pr['subject_code']],
+                        'prerequisite_subject_id' => $subjectMap[$pr['prerequisite_code']],
+                    ]);
+                }
+            }
+        });
+
+        return response()->json(['message' => 'Programme structure updated successfully.']);
     }
 }

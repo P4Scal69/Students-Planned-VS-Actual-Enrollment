@@ -83,7 +83,6 @@ onMounted(() => {
     try {
       const res = await api.post('/register', {
         username,
-        email: '',
         password,
         password_confirmation: password,
         name,

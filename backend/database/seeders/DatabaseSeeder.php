@@ -30,7 +30,6 @@ class DatabaseSeeder extends Seeder
         $admin = User::create([
             'role_id' => $adminRole->id,
             'name' => 'Admin Staff',
-            'email' => 'admin001@newinti.edu.my',
             'password' => Hash::make('password'),
             'status' => 'active',
         ]);
@@ -213,12 +212,11 @@ class DatabaseSeeder extends Seeder
             $u = User::create([
                 'role_id'=>$studentRole->id,
                 'name'=>$name,
-                'email'=>strtolower($code).'@newinti.edu.my',
                 'password'=>Hash::make('password'),
                 'status'=>'active',
             ]);
             $studentModels[$code] = Student::create([
-                'user_id'=>$u->id,'student_code'=>$code,'full_name'=>$name,'email'=>$u->email,
+                'user_id'=>$u->id,'student_code'=>$code,'full_name'=>$name,'email'=>null,
                 'contact_number'=>'01'.(20000000 + $i),'programme_id'=>$programmes[$prog]->id,
                 'intake'=>$intake,'curriculum_id'=>$curriculums[$prog]->id,'current_semester'=>$term,
                 'study_mode'=>'full_time',

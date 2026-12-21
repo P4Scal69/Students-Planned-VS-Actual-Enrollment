@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\AuditLogController;
+use App\Http\Controllers\Api\ProgrammeController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ComparisonController;
 use App\Http\Controllers\Api\EnrolmentController;
@@ -15,15 +17,15 @@ use App\Http\Controllers\Api\UserManagementController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/login', [AuthController::class, 'login'])->name('login');
-Route::post('/register', [AuthController::class, 'register'])->name('register');
+Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login');
+Route::post('register', [AuthController::class, 'register'])->name('register');
 
 Route::middleware('auth:sanctum')->group(function () {
-    Route::post('/change-password', [AuthController::class, 'changePassword']);
-    Route::post('/logout', [AuthController::class, 'logout']);
-    Route::get('/me', [AuthController::class, 'me']);
+    Route::post('change-password', [AuthController::class, 'changePassword']);
+    Route::post('logout', [AuthController::class, 'logout']);
+    Route::get('me', [AuthController::class, 'me']);
 
-    Route::get('/user', function (Request $request) {
+    Route::get('user', function (Request $request) {
         return $request->user()->load('role', 'student');
     });
 
@@ -75,5 +77,19 @@ Route::middleware('auth:sanctum')->group(function () {
     // ===== Admin-only: User Management =====
     Route::middleware('role:admin')->prefix('admin')->group(function () {
         Route::get('users', [UserManagementController::class, 'index']);
+        Route::get('users/options', [UserManagementController::class, 'options']);
+        Route::put('users/{user}', [UserManagementController::class, 'update']);
+        Route::patch('users/{user}/status', [UserManagementController::class, 'toggleStatus']);
+        Route::delete('users/{user}', [UserManagementController::class, 'destroy']);
+        Route::post('users/{user}/reset-password', [UserManagementController::class, 'resetPassword']);
+        Route::get('audit-logs', [AuditLogController::class, 'index']);
+
+        // ===== Admin-only: Programme Management =====
+        Route::get('programmes', [ProgrammeController::class, 'index']);
+        Route::post('programmes', [ProgrammeController::class, 'store']);
+        Route::put('programmes/{programme}', [ProgrammeController::class, 'update']);
+        Route::delete('programmes/{programme}', [ProgrammeController::class, 'destroy']);
+        Route::get('programmes/{programme}/structure', [ProgrammeController::class, 'structure']);
+        Route::put('programmes/{programme}/structure', [ProgrammeController::class, 'updateStructure']);
     });
 });

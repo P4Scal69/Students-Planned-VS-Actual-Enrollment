@@ -17,10 +17,9 @@ class ProductionSeeder extends Seeder
         $password = 'Admin123';
 
         $admin = User::updateOrCreate(
-            ['email' => 'admin001@newinti.edu.my'],
+            ['username' => 'admin001'],
             [
                 'role_id' => $adminRole->id,
-                'username' => 'admin001',
                 'name' => 'Admin Staff',
                 'password' => Hash::make($password),
                 'status' => 'active',
@@ -31,9 +30,8 @@ class ProductionSeeder extends Seeder
         $this->command?->info('Created role: admin');
         $this->command?->info('Created role: student');
         $this->command?->info(sprintf(
-            'Created admin user: %s <%s> (status: active)',
+            'Created admin user: %s (status: active)',
             $admin->name,
-            $admin->email,
         ));
         $this->command?->info('Fixed admin password: Admin123');
     }

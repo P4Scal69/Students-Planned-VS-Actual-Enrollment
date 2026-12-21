@@ -82,12 +82,8 @@ class StudentController extends Controller
         $data['curriculum_id'] = $curriculum->id;
 
         $studentCode = 'INTISTUDENT' . $data['student_number'];
-        $email = 'intistudent' . $data['student_number'] . '@newinti.edu.my';
         if (Student::where('student_code', $studentCode)->exists()) {
             return response()->json(['message' => 'Student ID already exists.', 'errors' => ['student_number' => ['This student number is already assigned.']]], 422);
-        }
-        if (User::where('email', $email)->exists()) {
-            return response()->json(['message' => 'A user account with this student email already exists.', 'errors' => ['student_number' => ['This student number/email is already in use.']]], 422);
         }
 
         $studentRole = Role::where('name', 'student')->first();
@@ -96,14 +92,12 @@ class StudentController extends Controller
         }
 
         $data['student_code'] = $studentCode;
-        $data['email'] = $email;
         unset($data['student_number']);
 
         $student = DB::transaction(function () use ($data, $request, $studentRole) {
             $user = User::create([
                 'role_id' => $studentRole->id,
                 'name' => $data['full_name'],
-                'email' => $data['email'],
                 'password' => Hash::make('password'),
                 'status' => 'active',
             ]);
@@ -147,7 +141,7 @@ class StudentController extends Controller
             return $student;
         });
 
-        return response()->json(['message' => 'Student created successfully. Login: ' . $email . ' / password. Study plan generated.', 'student' => $student->load(['programme', 'curriculum'])], 201);
+        return response()->json(['message' => 'Student created successfully. Login using student ID / password. Study plan generated.', 'student' => $student->load(['programme', 'curriculum'])], 201);
     }
 
     public function show(Student $student)
@@ -397,7 +391,6 @@ class StudentController extends Controller
     {
         DB::transaction(function () use ($student) {
             $user = $student->user_id ? User::find($student->user_id) : null;
-            $user = $user ?: ($student->email ? User::where('email', $student->email)->first() : null);
 
             $student->delete();
 

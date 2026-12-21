@@ -113,15 +113,12 @@ class StudentListImportController extends Controller
                     continue;
                 }
 
-                $emailLocal = strtolower(preg_replace('/[^a-z0-9]+/','', $matrix));
-                $email = $emailLocal . '@newinti.edu.my';
-                $suffix = 1;
-                while (User::where('email',$email)->exists()) { $suffix++; $email = $emailLocal.$suffix.'@newinti.edu.my'; }
+                $studentRole = Role::where('name','student')->first();
+                if (!$studentRole) { $errors[] = ['row'=>$idx+1,'matrix_no'=>$matrix,'error'=>'Student role not configured.']; continue; }
 
                 $user = User::create([
                     'role_id' => $studentRole->id,
                     'name' => $name,
-                    'email' => $email,
                     'password' => Hash::make('password'),
                     'status' => 'active',
                 ]);
@@ -130,7 +127,7 @@ class StudentListImportController extends Controller
                     'user_id' => $user->id,
                     'student_code' => $matrix,
                     'full_name' => $name,
-                    'email' => $email,
+                    'email' => null,
                     'contact_number' => null,
                     'programme_id' => $programme->id,
                     'intake' => $intake,

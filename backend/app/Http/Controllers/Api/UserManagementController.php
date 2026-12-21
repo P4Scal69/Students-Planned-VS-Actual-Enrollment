@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Role;
 use App\Models\Student;
 use App\Models\User;
@@ -28,8 +29,7 @@ class UserManagementController extends Controller
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('username', 'like', "%{$search}%")
-                  ->orWhere('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
+                  ->orWhere('name', 'like', "%{$search}%");
             });
         }
         if ($request->filled('role_id')) $query->where('role_id', $request->query('role_id'));
@@ -44,10 +44,9 @@ class UserManagementController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6'],
             'role_id' => ['required', 'exists:roles,id'],
-            'status' => ['required', Rule::in(['active','inactive'])],
+            'status' => ['required', Rule::in(['active'])],
             'student_id' => ['nullable', 'exists:students,id'],
         ]);
 
@@ -75,7 +74,6 @@ class UserManagementController extends Controller
 
         $user = User::create([
             'name' => $data['name'],
-            'email' => $data['email'],
             'password' => Hash::make($data['password']),
             'role_id' => $data['role_id'],
             'status' => $data['status'],
@@ -92,15 +90,14 @@ class UserManagementController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users','email')->ignore($user->id)],
             'password' => ['nullable', 'string', 'min:6'],
             'role_id' => ['required', 'exists:roles,id'],
-            'status' => ['required', Rule::in(['active','inactive'])],
+            'status' => ['required', Rule::in(['active'])],
             'student_id' => ['nullable', 'exists:students,id'],
         ]);
 
         if ($request->user() && $request->user()->id === $user->id && $data['status'] !== 'active') {
-            return response()->json(['message' => 'You cannot deactivate your own account.', 'errors' => ['status' => ['Cannot deactivate the currently logged-in account.']]], 422);
+            return response()->json(['message' => 'You cannot change your own account status.', 'errors' => ['status' => ['Cannot change the currently logged-in account status.']]], 422);
         }
 
         $role = Role::find($data['role_id']);
@@ -130,7 +127,6 @@ class UserManagementController extends Controller
         }
 
         $user->name = $data['name'];
-        $user->email = $data['email'];
         $user->role_id = $data['role_id'];
         $user->status = $data['status'];
         if (!empty($data['password'])) $user->password = Hash::make($data['password']);
@@ -140,7 +136,35 @@ class UserManagementController extends Controller
         Student::where('user_id', $user->id)->when($studentId, fn($q)=>$q->where('id','!=',$studentId))->update(['user_id' => null]);
         if ($studentId) Student::where('id', $studentId)->update(['user_id' => $user->id]);
 
+        AuditLog::log('user_updated', $request->user(), $user->username, [
+            'role' => $role?->name,
+            'status' => $data['status'],
+            'student_id' => $studentId,
+        ]);
+
         return response()->json(['message' => 'User updated successfully.', 'user' => $user->fresh()->load(['role:id,name','student:id,student_code,full_name'])]);
+    }
+
+    public function resetPassword(Request $request, User $user)
+    {
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'max:255'],
+        ]);
+
+        $user->update([
+            'password' => Hash::make($validated['password']),
+            'must_change_password' => true,
+        ]);
+
+        $user->tokens()->delete();
+
+        AuditLog::log('password_reset', $request->user(), $user->username, [
+            'must_change_password' => true,
+        ]);
+
+        return response()->json([
+            'message' => "Password reset for {$user->username}. They will need to change it on their next login.",
+        ]);
     }
 
     public function destroy(Request $request, User $user)
@@ -148,9 +172,13 @@ class UserManagementController extends Controller
         if ($request->user() && $request->user()->id === $user->id) {
             return response()->json(['message' => 'You cannot delete your own account.'], 422);
         }
+        $username = $user->username;
         Student::where('user_id', $user->id)->update(['user_id' => null]);
         $user->tokens()->delete();
         $user->delete();
+
+        AuditLog::log('user_deleted', $request->user(), $username, []);
+
         return response()->json(['message' => 'User deleted successfully.']);
     }
 
@@ -159,8 +187,15 @@ class UserManagementController extends Controller
         if ($request->user() && $request->user()->id === $user->id) {
             return response()->json(['message' => 'You cannot change status of your own account.'], 422);
         }
+        $oldStatus = $user->status;
         $user->status = $user->status === 'active' ? 'inactive' : 'active';
         $user->save();
+
+        AuditLog::log('user_status_changed', $request->user(), $user->username, [
+            'old_status' => $oldStatus,
+            'new_status' => $user->status,
+        ]);
+
         return response()->json(['message' => 'User status updated.', 'user' => $user->fresh()->load(['role:id,name','student:id,student_code,full_name'])]);
     }
 }

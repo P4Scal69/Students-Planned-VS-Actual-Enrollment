@@ -21,9 +21,9 @@ class User extends Authenticatable
         'role_id',
         'username',
         'name',
-        'email',
         'password',
         'status',
+        'must_change_password',
     ];
 
     protected $hidden = [
@@ -34,8 +34,9 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'status' => 'boolean',
+            'must_change_password' => 'boolean',
         ];
     }
 

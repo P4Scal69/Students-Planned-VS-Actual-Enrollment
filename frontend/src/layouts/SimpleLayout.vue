@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Upload, ChevronLeft, ChevronRight, LogOut, User, Settings, Lock } from '@lucide/vue'
+import { Upload, ChevronLeft, ChevronRight, LogOut, User, Settings, Lock, History, Layout } from '@lucide/vue'
 import { usePageSectionsStore } from '../stores/pageSections'
 import api from '../api/client'
 
@@ -36,7 +36,11 @@ const nav = [
 
 const settingsNav = computed(() => [
   { label: 'Change Password', to: '/change-password', icon: Settings },
-  ...(user.value?.role === 'admin' ? [{ label: 'User Management', to: '/admin/users-management', icon: Lock }] : []),
+  ...(user.value?.role === 'admin' ? [
+    { label: 'User Management', to: '/admin/users-management', icon: Lock },
+    { label: 'Audit Log', to: '/admin/audit-log', icon: History },
+    { label: 'Programme Management', to: '/admin/programmes', icon: Layout },
+  ] : []),
 ])
 
 const siteTitle = 'Plan vs Actual Comparison'
@@ -129,7 +133,7 @@ onMounted(loadUser)
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium text-slate-200 truncate">{{ user?.name || 'User' }}</div>
-              <div class="text-xs text-slate-400 truncate">{{ user?.username || user?.email || '' }}</div>
+              <div class="text-xs text-slate-400 truncate">{{ user?.username || '' }}</div>
             </div>
           </div>
         </div>

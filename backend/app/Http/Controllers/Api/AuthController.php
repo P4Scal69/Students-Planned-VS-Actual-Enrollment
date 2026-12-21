@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -15,15 +16,9 @@ class AuthController extends Controller
     {
         $validated = $request->validate([
             'username' => ['required', 'string', 'unique:users,username', 'max:50'],
-            'email' => ['nullable', 'email', 'unique:users,email', 'max:100'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'name' => ['required', 'string', 'max:100'],
         ]);
-
-        $email = $validated['email'] ?? '';
-        if (empty($email)) {
-            $email = strtolower($validated['username']) . '@local.tcms';
-        }
 
         $studentRole = Role::where('name', 'student')->first();
         if (! $studentRole) {
@@ -34,7 +29,6 @@ class AuthController extends Controller
             'role_id' => $studentRole->id,
             'username' => $validated['username'],
             'name' => $validated['name'],
-            'email' => $email,
             'password' => Hash::make($validated['password']),
             'status' => 'active',
         ]);
@@ -58,19 +52,17 @@ class AuthController extends Controller
         $user = User::with(['role', 'student'])->where('username', $validated['username'])->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            AuditLog::log('login_failed', null, $validated['username'], ['reason' => 'invalid_credentials']);
+
             throw ValidationException::withMessages([
                 'username' => ['The provided credentials are incorrect.'],
             ]);
         }
 
-        if ($user->status !== 'active') {
-            throw ValidationException::withMessages([
-                'username' => ['This account is inactive.'],
-            ]);
-        }
-
         $user->tokens()->delete();
         $token = $user->createToken('sapems-spa')->plainTextToken;
+
+        AuditLog::log('login', $user, $user->username, []);
 
         return response()->json([
             'token' => $token,
@@ -93,7 +85,19 @@ class AuthController extends Controller
             ]);
         }
 
-        $user->update(['password' => Hash::make($validated['password'])]);
+        $user->update([
+            'password' => Hash::make($validated['password']),
+            'must_change_password' => false,
+        ]);
+
+        $currentTokenId = $request->user()->currentAccessToken()?->id;
+        $revokedCount = $currentTokenId
+            ? $request->user()->tokens()->where('id', '!=', $currentTokenId)->delete()
+            : $request->user()->tokens()->delete();
+
+        AuditLog::log('password_changed', $user, $user->username, [
+            'other_sessions_revoked' => $revokedCount,
+        ]);
 
         return response()->json(['message' => 'Password changed successfully.']);
     }
@@ -107,12 +111,11 @@ class AuthController extends Controller
         if ($search = $request->string('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('username', 'like', "%{$search}%")
-                    ->orWhere('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhere('name', 'like', "%{$search}%");
             });
         }
 
-        $users = $query->orderBy('created_at', 'desc')->get(['id', 'username', 'name', 'email', 'status', 'role_id', 'created_at']);
+        $users = $query->orderBy('created_at', 'desc')->get(['id', 'username', 'name', 'status', 'role_id', 'created_at']);
 
         return response()->json(['users' => $users]);
     }
@@ -148,8 +151,8 @@ class AuthController extends Controller
             'id' => $user->id,
             'username' => $user->username,
             'name' => $user->name,
-            'email' => $user->email,
             'status' => $user->status,
+            'must_change_password' => $user->must_change_password,
             'role' => $user->role?->name,
             'student_id' => $user->student?->id,
             'student_code' => $user->student?->student_code,
