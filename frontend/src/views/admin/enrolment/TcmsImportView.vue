@@ -311,6 +311,7 @@ watch(() => !!compareResults.value, (v) => pageSections.setVisible('emailDraft',
 watch(() => !!(gradePreview.value && compareResults.value), (v) => pageSections.setVisible('exam', v), { immediate: true })
 watch(() => !!(selectedProgramme.value === 'DBA-ODL' && gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
 watch(() => !!(gradePreview.value && subjectsMeta.value.length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
+watch(() => !!authUser, (v) => pageSections.setVisible('loadHistory', v), { immediate: true })
 onBeforeUnmount(() => pageSections.reset())
 
 // Auto-set examLevel from programme
@@ -1006,11 +1007,10 @@ const doPlanActualCompare = async () => {
     compareResults.value = data
     subjectsMeta.value = data.subjects_meta || subjectsMeta.value
 
-    // Auto-save to load history after successful comparison
+    // Auto-save to load history after successful comparison (no prompt)
     if (data?.rows?.length) {
-      const defaultName = `Plan vs Actual — ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-      newHistoryName.value = defaultName
-      showSaveHistoryDialog.value = true
+      const autoName = `Plan vs Actual — ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+      saveToLoadHistory(autoName)
     }
   } catch (e) {
     if (e.name === 'AbortError') {
@@ -1045,11 +1045,12 @@ const loadLoadHistories = async () => {
 }
 onMounted(loadLoadHistories)
 
-const saveToLoadHistory = async () => {
+const saveToLoadHistory = async (nameOverride) => {
   if (!compareResults.value?.rows) return
   savingHistory.value = true
   try {
     const token = localStorage.getItem('token')
+    const name = nameOverride || newHistoryName.value.trim() || 'Untitled Comparison'
     const res = await fetch(import.meta.env.VITE_API_BASE_URL + '/api/admin/load-histories', {
       method: 'POST',
       headers: {
@@ -1058,7 +1059,7 @@ const saveToLoadHistory = async () => {
         Authorization: token ? `Bearer ${token}` : '',
       },
       body: JSON.stringify({
-        name: newHistoryName.value.trim() || 'Untitled Comparison',
+        name: name,
         grade_file_name: gradeFiles.value.map(f => f.name).join(', ') || null,
         plan_file_name: planFiles.value.map(f => f.name).join(', ') || null,
         selected_programme: selectedProgramme.value || null,
@@ -1071,7 +1072,6 @@ const saveToLoadHistory = async () => {
       const errData = await res.json().catch(() => ({}))
       throw new Error(errData?.error || errData?.message || 'Failed to save to history')
     }
-    const data = await res.json()
     showSaveHistoryDialog.value = false
     newHistoryName.value = ''
     await loadLoadHistories()

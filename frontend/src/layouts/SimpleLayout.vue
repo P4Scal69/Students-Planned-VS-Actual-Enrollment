@@ -23,6 +23,7 @@ const SECTION_LINKS = [
   { id: 'section-exam', label: 'Exam Results', key: 'exam' },
   { id: 'section-progress', label: 'Programme Progress', key: 'progress' },
   { id: 'section-study-plan', label: 'Study Plan', key: 'studyPlan' },
+  { id: 'section-load-history', label: 'Load History', key: 'loadHistory' },
 ]
 const visibleSections = computed(() => SECTION_LINKS.filter(s => pageSections.visible[s.key]))
 const scrollToSection = (id) => {
