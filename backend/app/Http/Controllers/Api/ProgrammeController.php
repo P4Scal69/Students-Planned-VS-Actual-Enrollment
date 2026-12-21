@@ -108,7 +108,7 @@ class ProgrammeController extends Controller
         $prerequisites = $curriculum->subjectPrerequisites()->with(['subject', 'prerequisiteSubject'])->get()->map(function ($pr) {
             return [
                 'subject_code' => $pr->subject->code,
-                'prerequisite_code' => $pr->prerequisite_subject->code,
+                'prerequisite_code' => $pr->prerequisiteSubject->code,
             ];
         });
 

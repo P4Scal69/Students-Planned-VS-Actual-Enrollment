@@ -12,6 +12,11 @@ class Programme extends Model
 
     protected $fillable = ['code', 'name', 'level', 'status'];
 
+    public function resolveRouteBinding($value, $field = null)
+    {
+        return $this->where('code', $value)->firstOrFail();
+    }
+
     public function curriculums(): HasMany
     {
         return $this->hasMany(Curriculum::class);
