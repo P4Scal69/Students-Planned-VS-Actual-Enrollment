@@ -63,7 +63,7 @@ const saveNote = async (id) => {
   savingNote.value = id
   try {
     const res = await api.patch(`/admin/load-histories/${id}`, { notes: noteText.value })
-    const updated = histories.find(h => h.id === id)
+    const updated = histories.value.find(h => h.id === id)
     if (updated) {
       updated.notes = res.data.history?.notes ?? noteText.value
     }
@@ -214,18 +214,18 @@ onMounted(loadHistories)
                 <button
                   @click="reloadIntoComparison(h.id)"
                   :disabled="loading || deleting === h.id"
-                  class="w-10 h-10 bg-blue-900 text-white rounded hover:bg-blue-800 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
+                  class="w-14 h-12 bg-blue-900 text-white rounded hover:bg-blue-800 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
                   title="Reload into comparison"
                 >
-                  <Play class="w-4 h-4" />
+                  <Play class="w-5 h-5" />
                 </button>
                 <button
                   @click="deleteHistory(h.id)"
                   :disabled="loading || deleting === h.id"
-                  class="ml-2 w-10 h-10 bg-red-600 rounded hover:bg-red-700 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
+                  class="ml-2 w-14 h-12 bg-red-600 rounded hover:bg-red-700 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
                   title="Delete"
                 >
-                  <Trash2 class="w-4 h-4" />
+                  <Trash2 class="w-5 h-5" />
                 </button>
               </td>
             </tr>
