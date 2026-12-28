@@ -159,8 +159,21 @@ const PROGRAMME_STRUCTURES = {
 }
 
 // Module list ([{code,name,credits}]) for a programme code ([] if not fed yet)
-// Priority: fed hardcoded structure > [] (fallback to plan-file metadata in studyModules)
-const programmeModules = (code) => Object.entries(PROGRAMME_STRUCTURES[code] || {}).map(([c, info]) => ({ code: c, ...info }))
+// Priority: fed hardcoded structure > plan-file metadata subjects as fallback
+const programmeModules = (code) => {
+  const fed = Object.entries(PROGRAMME_STRUCTURES[code] || {}).map(([c, info]) => ({ code: c, ...info }))
+  if (fed.length) return fed
+  // Fallback: unique subjects from plan-file metadata
+  const seen = new Set()
+  return (subjectsMeta.value || [])
+    .filter(sm => {
+      const k = normalizeCodeKey(sm.code)
+      if (seen.has(k)) return false
+      seen.add(k)
+      return true
+    })
+    .map(sm => ({ code: sm.code, name: sm.code, credits: sm.credits ?? 0 }))
+}
 
 // Progress of one student against a module list: totals + remaining/failed subjects
 const programmeProgress = (student, modules) => {
@@ -313,7 +326,7 @@ const route = useRoute()
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('compare', v), { immediate: true })
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('emailDraft', v), { immediate: true })
 watch(() => !!(gradePreview.value && compareResults.value), (v) => pageSections.setVisible('exam', v), { immediate: true })
-watch(() => !!(selectedProgramme.value && gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
+watch(() => !!(gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
 watch(() => !!(gradePreview.value && subjectsMeta.value.length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
 onBeforeUnmount(() => pageSections.reset())
 
@@ -1742,7 +1755,7 @@ const openMailtoDraft = () => {
        <!-- Programme Progress (University-style transcript) -->
       <div v-if="selectedProgramme && gradePreview" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
           <div class="bg-slate-900 px-4 py-4">
-            <h3 class="font-semibold text-white">{{ selectedProgramme }} Programme Progress</h3>
+            <h3 class="font-semibold text-white">{{ selectedProgramme ? selectedProgramme + ' Programme Progress' : 'Programme Progress' }}</h3>
           </div>
           <div class="p-4 space-y-6 bg-white">
           <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
@@ -1751,7 +1764,7 @@ const openMailtoDraft = () => {
             <div class="bg-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-300" @click="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]">
               <div class="min-w-0 flex-1">
                 <div class="font-semibold text-slate-900 text-sm truncate">{{ s.matrix_no }} — {{ s.full_name || '-' }}</div>
-                <div class="text-[11px] text-slate-700">{{ selectedProgramme }} Programme</div>
+                <div class="text-[11px] text-slate-700">{{ selectedProgramme ? selectedProgramme : 'Plan' }} Programme</div>
               </div>
               <div class="text-right whitespace-nowrap flex-shrink-0">
                 <div class="text-[11px] text-slate-700">Total Credits: {{ dbaRemaining[s.matrix_no]?.totalCredits ?? 0 }}</div>
