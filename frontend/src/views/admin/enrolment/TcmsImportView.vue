@@ -1753,7 +1753,7 @@ const openMailtoDraft = () => {
       </div>
 
        <!-- Programme Progress (University-style transcript) -->
-      <div v-if="selectedProgramme && gradePreview" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+      <div v-if="gradePreview" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
           <div class="bg-slate-900 px-4 py-4">
             <h3 class="font-semibold text-white">{{ selectedProgramme ? selectedProgramme + ' Programme Progress' : 'Programme Progress' }}</h3>
           </div>
