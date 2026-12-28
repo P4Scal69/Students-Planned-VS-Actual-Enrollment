@@ -40,7 +40,6 @@ const settingsNav = computed(() => [
   ...(user.value?.role === 'admin' ? [
     { label: 'User Management', to: '/admin/users-management', icon: Lock },
     { label: 'Audit Log', to: '/admin/audit-log', icon: History },
-    { label: 'Programme Management', to: '/admin/programmes', icon: Layout },
   ] : []),
 ])
 
@@ -179,7 +178,7 @@ onMounted(loadUser)
           71800 Nilai,<br />
           Negeri Sembilan
         </div>
-        <div class="text-center font-medium">&copy;COPYRIGHT - CONTINUOUS LEARNING CENTRE 2026</div>
+        <div class="text-center font-medium">&copy;COPYRIGHT - CONTINUING LEARNING CENTRE 2026</div>
         <div class="flex-1 flex justify-end">
           
         </div>

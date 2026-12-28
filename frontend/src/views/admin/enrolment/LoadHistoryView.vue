@@ -214,7 +214,7 @@ onMounted(loadHistories)
                 <button
                   @click="reloadIntoComparison(h.id)"
                   :disabled="loading || deleting === h.id"
-                  class="w-14 h-12 bg-blue-900 text-white rounded hover:bg-blue-800 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
+                  class="w-14 h-10 bg-blue-900 text-white rounded hover:bg-blue-800 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
                   title="Reload into comparison"
                 >
                   <Play class="w-5 h-5" />
@@ -222,7 +222,7 @@ onMounted(loadHistories)
                 <button
                   @click="deleteHistory(h.id)"
                   :disabled="loading || deleting === h.id"
-                  class="w-14 h-12 bg-red-600 rounded hover:bg-red-700 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
+                  class="w-14 h-10 bg-red-600 rounded hover:bg-red-700 disabled:opacity-60 transition-colors flex items-center justify-center flex-shrink-0"
                   title="Delete"
                 >
                   <Trash2 class="w-5 h-5" />

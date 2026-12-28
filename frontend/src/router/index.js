@@ -8,8 +8,6 @@ import ForgotPasswordView from '../views/auth/ForgotPasswordView.vue'
 import ChangePasswordView from '../views/auth/ChangePassword.vue'
 import AdminPasswordManagementView from '../views/auth/AdminPasswordManagement.vue'
 import AuditLogView from '../views/admin/AuditLogView.vue'
-import ProgrammesView from '../views/admin/ProgrammesView.vue'
-import ProgrammeStructureView from '../views/admin/ProgrammeStructureView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -25,8 +23,6 @@ const router = createRouter({
         { path: 'change-password', name: 'change-password', component: ChangePasswordView, meta: { title: 'Change Password', requiresAuth: true } },
         { path: 'admin/users-management', name: 'admin-users-management', component: AdminPasswordManagementView, meta: { title: 'User Management', requiresAuth: true, requiresAdmin: true } },
         { path: 'admin/audit-log', name: 'admin-audit-log', component: AuditLogView, meta: { title: 'Audit Log', requiresAuth: true, requiresAdmin: true } },
-        { path: 'admin/programmes', name: 'admin-programmes', component: ProgrammesView, meta: { title: 'Programme Management', requiresAuth: true, requiresAdmin: true } },
-        { path: 'admin/programmes/:code/structure', name: 'admin-programme-structure', component: ProgrammeStructureView, meta: { title: 'Programme Structure', requiresAuth: true, requiresAdmin: true } },
       ],
     },
     {

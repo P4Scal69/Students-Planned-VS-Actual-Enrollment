@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\Api\AuditLogController;
-use App\Http\Controllers\Api\ProgrammeController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ComparisonController;
 use App\Http\Controllers\Api\EnrolmentController;
@@ -92,13 +91,5 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('users/{user}', [UserManagementController::class, 'destroy']);
         Route::post('users/{user}/reset-password', [UserManagementController::class, 'resetPassword']);
         Route::get('audit-logs', [AuditLogController::class, 'index']);
-
-        // ===== Admin-only: Programme Management =====
-        Route::get('programmes', [ProgrammeController::class, 'index']);
-        Route::post('programmes', [ProgrammeController::class, 'store']);
-        Route::put('programmes/{programme}', [ProgrammeController::class, 'update']);
-        Route::delete('programmes/{programme}', [ProgrammeController::class, 'destroy']);
-        Route::get('programmes/{programme}/structure', [ProgrammeController::class, 'structure']);
-        Route::put('programmes/{programme}/structure', [ProgrammeController::class, 'updateStructure']);
     });
 });

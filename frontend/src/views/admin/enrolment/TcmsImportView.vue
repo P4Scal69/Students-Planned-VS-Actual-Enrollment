@@ -159,6 +159,7 @@ const PROGRAMME_STRUCTURES = {
 }
 
 // Module list ([{code,name,credits}]) for a programme code ([] if not fed yet)
+// Priority: fed hardcoded structure > [] (fallback to plan-file metadata in studyModules)
 const programmeModules = (code) => Object.entries(PROGRAMME_STRUCTURES[code] || {}).map(([c, info]) => ({ code: c, ...info }))
 
 // Progress of one student against a module list: totals + remaining/failed subjects
@@ -278,10 +279,11 @@ const suggestIntakes = (student, modules, cap = TERM_CREDIT_CAP, prereqMap = {},
   return map
 }
 
-// Compute remaining subjects for DBA students
+// Compute remaining subjects for students based on fed programme structure
 const dbaRemaining = computed(() => {
   const remMap = {}
-  if (selectedProgramme.value !== 'DBA-ODL' || !gradePreview.value?.students?.length) return remMap
+  const modules = programmeModules(selectedProgramme.value)
+  if (!modules.length || !gradePreview.value?.students?.length) return remMap
   for (const s of gradePreview.value.students) {
     const studentPassed = new Set()
     for (const sub of (s.subjects || [])) {
@@ -289,13 +291,14 @@ const dbaRemaining = computed(() => {
     }
     const remaining = []
     let creditsRem = 0
-    for (const [code, info] of Object.entries(DBA_STRUCTURE)) {
-      if (!studentPassed.has(code)) {
-        remaining.push({ code, ...info })
-        creditsRem += info.credits
+    const totalCredits = modules.reduce((sum, m) => sum + m.credits, 0)
+    for (const m of modules) {
+      if (!studentPassed.has(m.code)) {
+        remaining.push(m)
+        creditsRem += m.credits
       }
     }
-    remMap[s.matrix_no] = { remaining, creditsRemaining: creditsRem, totalCredits: 80 }
+    remMap[s.matrix_no] = { remaining, creditsRemaining: creditsRem, totalCredits }
   }
   return remMap
 })
@@ -310,7 +313,7 @@ const route = useRoute()
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('compare', v), { immediate: true })
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('emailDraft', v), { immediate: true })
 watch(() => !!(gradePreview.value && compareResults.value), (v) => pageSections.setVisible('exam', v), { immediate: true })
-watch(() => !!(selectedProgramme.value === 'DBA-ODL' && gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
+watch(() => !!(selectedProgramme.value && gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
 watch(() => !!(gradePreview.value && subjectsMeta.value.length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
 onBeforeUnmount(() => pageSections.reset())
 
@@ -338,20 +341,8 @@ const gradeScale = [
   { grade: 'F', range: '0–39', points: '0.00' },
 ]
 
-// DBA modules (from live programmeStructure, falls back to hardcoded)
-const dbaModules = [
-  { code: 'DBA8601E', name: 'Advanced Business Research Methods', credits: 6 },
-  { code: 'DBA7106E', name: 'Advanced Marketing Management', credits: 4 },
-  { code: 'DBA7105E', name: 'Accounting and Finance for Decision Making', credits: 4 },
-  { code: 'DBA7102E', name: 'Innovation and Technology Management', credits: 4 },
-  { code: 'DBA7104E', name: 'Advanced Statistics and Decision Analysis', credits: 4 },
-  { code: 'DBA8302E', name: 'Business Process Management', credits: 3 },
-  { code: 'DBA8301E', name: 'Advanced Managerial Economics', credits: 3 },
-  { code: 'DBA7108E', name: 'Strategic Human Resource Management', credits: 4 },
-  { code: 'DBA7109E', name: 'Corporate Entrepreneurial Strategies', credits: 4 },
-  { code: 'DBA7110E', name: 'Advanced Strategic Management', credits: 4 },
-  { code: 'DBA7111E', name: 'Dissertation', credits: 40 },
-]
+// Programme modules (from live programmeStructure, falls back to hardcoded)
+const dbaModules = computed(() => programmeModules(selectedProgramme.value))
 
 const studentGrade = (student, code) => {
   const sub = (student.subjects || []).find(x => x.code === code)
@@ -360,7 +351,7 @@ const studentGrade = (student, code) => {
 
 const dbaPassedCredits = (student) => {
   let total = 0
-  for (const m of dbaModules) {
+  for (const m of dbaModules.value) {
     const g = studentGrade(student, m.code)
     if (g && isPass(g)) total += m.credits
   }
@@ -369,7 +360,7 @@ const dbaPassedCredits = (student) => {
 
 const dbaRemainingCredits = (student) => {
   let total = 0
-  for (const m of dbaModules) {
+  for (const m of dbaModules.value) {
     const g = studentGrade(student, m.code)
     if (!g || !isPass(g)) total += m.credits
   }
@@ -377,7 +368,7 @@ const dbaRemainingCredits = (student) => {
 }
 
 const dbaCourseCounts = (student) => {
-  const prog = programmeProgress(student, dbaModules)
+  const prog = programmeProgress(student, dbaModules.value)
   return { passed: dbaModules.length - prog.remaining.length, remaining: prog.remaining.length }
 }
 
@@ -1748,10 +1739,10 @@ const openMailtoDraft = () => {
         </div>
       </div>
 
-      <!-- DBA Programme Progress (University-style transcript) -->
-      <div v-if="selectedProgramme === 'DBA-ODL' && gradePreview" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+       <!-- Programme Progress (University-style transcript) -->
+      <div v-if="selectedProgramme && gradePreview" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
           <div class="bg-slate-900 px-4 py-4">
-            <h3 class="font-semibold text-white">DBA Programme Progress</h3>
+            <h3 class="font-semibold text-white">{{ selectedProgramme }} Programme Progress</h3>
           </div>
           <div class="p-4 space-y-6 bg-white">
           <div v-if="!progressStudents.length" class="text-sm text-slate-500">No students match this filter.</div>
@@ -1760,10 +1751,10 @@ const openMailtoDraft = () => {
             <div class="bg-slate-200 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-300" @click="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]">
               <div class="min-w-0 flex-1">
                 <div class="font-semibold text-slate-900 text-sm truncate">{{ s.matrix_no }} — {{ s.full_name || '-' }}</div>
-                <div class="text-[11px] text-slate-700">DBA-ODL Programme</div>
+                <div class="text-[11px] text-slate-700">{{ selectedProgramme }} Programme</div>
               </div>
               <div class="text-right whitespace-nowrap flex-shrink-0">
-                <div class="text-[11px] text-slate-700">Total Credits: 80</div>
+                <div class="text-[11px] text-slate-700">Total Credits: {{ dbaRemaining[s.matrix_no]?.totalCredits ?? 0 }}</div>
                 <div class="text-[11px] font-medium text-slate-900">
                   Passed: {{ dbaPassedCredits(s) }} cr
                   <span class="mx-1">|</span>
