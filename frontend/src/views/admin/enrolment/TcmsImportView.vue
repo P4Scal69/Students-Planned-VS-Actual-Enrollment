@@ -1818,13 +1818,13 @@ const openMailtoDraft = () => {
                 </div>
               </div>
               <button v-if="intakeOverrides[s.matrix_no] && Object.keys(intakeOverrides[s.matrix_no]).length" @click.stop="resetIntakeOverrides(s.matrix_no)" class="px-2 py-1 rounded bg-red-600 hover:bg-red-700 transition-colors flex-shrink-0 text-[11px] font-semibold text-white shadow-sm" title="Clear manual intake assignments for this student">Reset intake</button>
-              <button class="p-1 rounded hover:bg-white/50 transition-colors flex-shrink-0" @click.stop="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]" :title="dbaCollapsed[s.matrix_no] ? 'Expand' : 'Collapse'">
+              <button class="p-1 rounded hover:bg-white/50 transition-colors flex-shrink-0" @click.stop="dbaCollapsed[s.matrix_no] = !dbaCollapsed[s.matrix_no]" :title="dbaCollapsed[s.matrix_no] ? 'Collapse' : 'Expand'">
                 <svg class="w-4 h-4 text-slate-600" :class="{ 'rotate-180': dbaCollapsed[s.matrix_no] }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                 </svg>
               </button>
             </div>
-            <div v-show="!dbaCollapsed[s.matrix_no]" class="overflow-x-auto">
+            <div v-show="dbaCollapsed[s.matrix_no]" class="overflow-x-auto">
               <table class="w-full border-collapse text-[12px]" style="table-layout: fixed;">
                 <colgroup>
                   <col style="width: 3%;" />
