@@ -326,7 +326,7 @@ const route = useRoute()
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('compare', v), { immediate: true })
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('emailDraft', v), { immediate: true })
 watch(() => !!(gradePreview.value), (v) => pageSections.setVisible('exam', v), { immediate: true })
-watch(() => !!(gradePreview.value && selectedProgramme.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
+watch(() => !!(gradePreview.value && programmeModules(selectedProgramme.value).length), (v) => pageSections.setVisible('progress', v), { immediate: true })
 watch(() => !!(gradePreview.value && programmeModules(selectedProgramme.value).length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
 onBeforeUnmount(() => pageSections.reset())
 
@@ -826,6 +826,17 @@ const doGradePreview = async () => {
     const data = await res.json()
     if (data?.error) throw new Error(data.error)
     gradePreview.value = data
+    // Capture grade-file subjects as fallback programme structure (no credits/prereq
+    // available from grade files; plan-file metadata takes precedence when present)
+    const existing = new Map()
+    for (const sm of (subjectsMeta.value || [])) existing.set(normalizeCodeKey(sm.code), sm)
+    for (const s of (data.students || [])) {
+      for (const sub of (s.subjects || [])) {
+        const k = normalizeCodeKey(sub.code)
+        if (!existing.has(k)) existing.set(k, { code: sub.code, credits: null, prereq: '' })
+      }
+    }
+    subjectsMeta.value = Array.from(existing.values())
     planPreviewTab.value = 'results'
   } catch (e) {
     compareError.value = e.message || 'Failed to preview grade file.'
@@ -1802,7 +1813,7 @@ const openMailtoDraft = () => {
       </div>
 
        <!-- Programme Progress (University-style transcript) -->
-      <div v-if="gradePreview && selectedProgramme" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+      <div v-if="gradePreview && programmeModules(selectedProgramme).length" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
           <div class="bg-slate-900 px-4 py-4">
             <h3 class="font-semibold text-white">{{ selectedProgramme ? selectedProgramme + ' Programme Progress' : 'Programme Progress' }}</h3>
           </div>
