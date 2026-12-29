@@ -826,17 +826,6 @@ const doGradePreview = async () => {
     const data = await res.json()
     if (data?.error) throw new Error(data.error)
     gradePreview.value = data
-    // Capture grade-file subjects as fallback programme structure (no credits/prereq
-    // available from grade files; plan-file metadata takes precedence when present)
-    const existing = new Map()
-    for (const sm of (subjectsMeta.value || [])) existing.set(normalizeCodeKey(sm.code), sm)
-    for (const s of (data.students || [])) {
-      for (const sub of (s.subjects || [])) {
-        const k = normalizeCodeKey(sub.code)
-        if (!existing.has(k)) existing.set(k, { code: sub.code, credits: null, prereq: '' })
-      }
-    }
-    subjectsMeta.value = Array.from(existing.values())
     planPreviewTab.value = 'results'
   } catch (e) {
     compareError.value = e.message || 'Failed to preview grade file.'
