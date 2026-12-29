@@ -1851,7 +1851,7 @@ const openMailtoDraft = () => {
                     <tr v-if="!isSubjectDeleted(s.matrix_no, m.code)" class="style1" style="height: 17px;">
                       <td class="group px-2 py-1 border border-slate-300 text-center text-[11px] relative">
                         <span class="group-hover:opacity-0">{{ rowNumber(s.matrix_no, m.code) }}</span>
-                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="absolute inset-0 h-6 w-6 bg-red-600 text-white opacity-0 group-hover:opacity-100 text-[9px] font-bold flex items-center justify-center" title="Delete subject">✕</button>
+                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="absolute inset-0 bg-red-600 text-white opacity-0 group-hover:opacity-100 text-[9px] font-bold flex items-center justify-center" title="Delete subject">✕</button>
                       </td>
                       <td class="px-2 py-1 border border-slate-300 text-left font-medium text-[11px]">{{ m.code }}</td>
                       <td class="px-2 py-1 border border-slate-300 text-left text-[11px]">{{ m.name }}</td>
@@ -1886,7 +1886,7 @@ const openMailtoDraft = () => {
                     </tr>
                     <tr v-else class="style1" style="height: 17px; opacity: 0.6;">
                       <td class="group px-2 py-1 border border-slate-300 text-center text-[11px] relative">
-                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="absolute inset-0 h-6 w-6 bg-blue-600 text-white flex items-center justify-center" title="Undo delete">
+                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="absolute inset-0 bg-blue-600 text-white flex items-center justify-center" title="Undo delete">
                           <svg class="w-3 h-4" fill="currentColor" viewBox="0 0 454.839 454.839" xmlns="http://www.w3.org/2000/svg">
                             <path d="M404.908,283.853c0,94.282-76.71,170.986-170.986,170.986h-60.526c-10.03,0-18.158-8.127-18.158-18.157v-6.053c0-10.031,8.127-18.158,18.158-18.158h60.526c70.917,0,128.618-57.701,128.618-128.618c0-70.917-57.701-128.618-128.618-128.618H122.255l76.905,76.905c8.26,8.257,8.26,21.699,0,29.956c-8.015,8.009-21.964,7.997-29.961,0L56.137,149.031c-4.001-4.001-6.206-9.321-6.206-14.981c0-5.656,2.205-10.979,6.206-14.978L169.205,6.002c7.997-8.003,21.958-8.003,29.956,0c8.26,8.255,8.26,21.699,0,29.953l-76.905,76.911h111.666C328.198,112.866,404.908,189.573,404.908,283.853z"/>
                           </svg>
