@@ -295,9 +295,9 @@ const suggestIntakes = (student, modules, cap = TERM_CREDIT_CAP, prereqMap = {},
 // Compute remaining subjects for students based on fed programme structure
 const dbaRemaining = computed(() => {
   const remMap = {}
-  const modules = programmeModules(selectedProgramme.value)
-  if (!modules.length || !gradePreview.value?.students?.length) return remMap
+  if (!gradePreview.value?.students?.length) return remMap
   for (const s of gradePreview.value.students) {
+    const modules = activeModulesFor(s.matrix_no)
     const studentPassed = new Set()
     for (const sub of (s.subjects || [])) {
       if (isPass(sub.grade)) studentPassed.add(sub.code)
@@ -363,8 +363,9 @@ const studentGrade = (student, code) => {
 }
 
 const dbaPassedCredits = (student) => {
+  const modules = activeModulesFor(student.matrix_no)
   let total = 0
-  for (const m of dbaModules.value) {
+  for (const m of modules) {
     const g = studentGrade(student, m.code)
     if (g && isPass(g)) total += m.credits
   }
@@ -372,17 +373,19 @@ const dbaPassedCredits = (student) => {
 }
 
 const dbaRemainingCredits = (student) => {
-  let total = 0
-  for (const m of dbaModules.value) {
+  const modules = activeModulesFor(student.matrix_no)
+  let credits = 0
+  for (const m of modules) {
     const g = studentGrade(student, m.code)
-    if (!g || !isPass(g)) total += m.credits
+    if (!g || !isPass(g)) credits += m.credits
   }
-  return total
+  return credits
 }
 
 const dbaCourseCounts = (student) => {
-  const prog = programmeProgress(student, dbaModules.value)
-  return { passed: dbaModules.length - prog.remaining.length, remaining: prog.remaining.length }
+  const modules = activeModulesFor(student.matrix_no)
+  const prog = programmeProgress(student, modules)
+  return { passed: modules.length - prog.remaining.length, remaining: prog.remaining.length }
 }
 
 const onGradeFiles = (e) => { gradeFiles.value = Array.from(e.target.files || []); gradePreview.value = null }
@@ -472,13 +475,50 @@ const prereqMap = computed(() => {
 // Applied on top of the auto-pack in suggestIntakes (see suggestedMap).
 const intakeOverrides = ref({})
 
+// Per-student deleted subjects: { [matrix_no]: { [code]: true } }.
+// Deleted rows show as null in Programme Progress with an undo button;
+// Study Plan permanently excludes them.
+const deletedSubjects = ref({})
+
+const isSubjectDeleted = (matrixNo, code) => !!deletedSubjects.value[matrixNo]?.[code]
+
+const toggleDeleteSubject = (matrixNo, code) => {
+  const next = { ...deletedSubjects.value }
+  if (!next[matrixNo]) next[matrixNo] = {}
+  if (next[matrixNo][code]) {
+    delete next[matrixNo][code]
+  } else {
+    next[matrixNo][code] = true
+  }
+  deletedSubjects.value = next
+}
+
+// Active modules for one student (fed structure minus per-student deletions)
+const activeModulesFor = (matrixNo) => {
+  const deleted = deletedSubjects.value[matrixNo] || {}
+  return dbaModules.value.filter(m => !deleted[m.code])
+}
+
+// Visible (non-deleted) modules for one student
+const visibleModulesFor = (matrixNo) => dbaModules.value.filter(m => !isSubjectDeleted(matrixNo, m.code))
+
+// Deleted (null) modules for one student
+const deletedModulesFor = (matrixNo) => dbaModules.value.filter(m => isSubjectDeleted(matrixNo, m.code))
+
+// Hover state for delete button on row number
+const hoveredDeleteRow = ref('')
+
 // Suggested intake per student per module code (for the selected programme structure),
-// including manual overrides
+// including manual overrides. Excludes per-student deleted subjects.
 const suggestedMap = computed(() => {
   const map = {}
-  const modules = programmeModules(selectedProgramme.value)
-  if (modules.length) {
-    for (const s of (gradePreview.value?.students || [])) map[s.matrix_no] = suggestIntakes(s, modules, TERM_CREDIT_CAP, prereqMap.value, intakeOverrides.value[s.matrix_no] || {})
+  if (gradePreview.value?.students?.length) {
+    for (const s of gradePreview.value.students) {
+      const modules = activeModulesFor(s.matrix_no)
+      if (modules.length) {
+        map[s.matrix_no] = suggestIntakes(s, modules, TERM_CREDIT_CAP, prereqMap.value, intakeOverrides.value[s.matrix_no] || {})
+      }
+    }
   }
   return map
 })
@@ -486,9 +526,13 @@ const suggestedMap = computed(() => {
 // Auto-pack only (no overrides), used for the default dropdown option
 const autoSuggestedMap = computed(() => {
   const map = {}
-  const modules = programmeModules(selectedProgramme.value)
-  if (modules.length) {
-    for (const s of (gradePreview.value?.students || [])) map[s.matrix_no] = suggestIntakes(s, modules, TERM_CREDIT_CAP, prereqMap.value)
+  if (gradePreview.value?.students?.length) {
+    for (const s of gradePreview.value.students) {
+      const modules = activeModulesFor(s.matrix_no)
+      if (modules.length) {
+        map[s.matrix_no] = suggestIntakes(s, modules, TERM_CREDIT_CAP, prereqMap.value)
+      }
+    }
   }
   return map
 })
@@ -496,8 +540,8 @@ const autoSuggestedMap = computed(() => {
 // Total credits assigned per intake per student (from the final, overridden map)
 const intakeTotalsMap = computed(() => {
   const map = {}
-  const modules = programmeModules(selectedProgramme.value)
   for (const s of (gradePreview.value?.students || [])) {
+    const modules = activeModulesFor(s.matrix_no)
     const sug = suggestedMap.value[s.matrix_no] || {}
     const totals = {}
     for (const m of modules) {
@@ -638,7 +682,7 @@ const termHeading = (label) => {
 
 // Completed courses + per-term upcoming tables for one student, labelled by intake term only.
 const buildStudyPlan = (student) => {
-  const modules = studyModules.value
+  const modules = activeModulesFor(student.matrix_no)
   const sug = suggestIntakes(student, modules, TERM_CREDIT_CAP, prereqMap.value, intakeOverrides.value[student.matrix_no] || {})
   const completed = []
   const terms = []
@@ -1809,8 +1853,12 @@ const openMailtoDraft = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(m, idx) in dbaModules" :key="m.code" class="style1" style="height: 17px;">
-                    <td class="px-2 py-1 border border-slate-300 text-slate-600 text-center text-[11px]">{{ idx + 1 }}</td>
+                  <!-- Visible (non-deleted) modules -->
+                  <tr v-for="(m, idx) in visibleModulesFor(s.matrix_no)" :key="`v-${s.matrix_no}-${m.code}`" class="style1" style="height: 17px;">
+                    <td @mouseenter="hoveredDeleteRow.value = s.matrix_no + '-' + m.code" @mouseleave="hoveredDeleteRow.value = ''" class="px-2 py-1 border border-slate-300 text-slate-600 text-center text-[11px] relative">
+                      {{ idx + 1 }}
+                      <button v-if="hoveredDeleteRow.value === s.matrix_no + '-' + m.code" @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="absolute right-0 top-0 mt-0.5 mr-0.5 bg-red-600 text-white rounded w-5 h-5 text-[9px] font-bold flex items-center justify-center hover:bg-red-700 shadow-sm" title="Delete subject">✕</button>
+                    </td>
                     <td class="px-2 py-1 border border-slate-300 text-left font-medium text-[11px]">{{ m.code }}</td>
                     <td class="px-2 py-1 border border-slate-300 text-left text-[11px]">{{ m.name }}</td>
                     <td class="px-2 py-1 border border-slate-300 text-center text-[11px]">
@@ -1842,11 +1890,23 @@ const openMailtoDraft = () => {
                       <span v-else class="bg-amber-100 text-amber-700 border border-amber-300 inline-block px-2 py-0.5 rounded text-[10px] font-medium">REMAINING</span>
                     </td>
                   </tr>
+                  <!-- Deleted (null) modules with undo button -->
+                  <tr v-for="(m, idx) in deletedModulesFor(s.matrix_no)" :key="`d-${s.matrix_no}-${m.code}`" class="style1" style="height: 17px; opacity: 0.6;">
+                    <td class="px-2 py-1 border border-slate-300 text-center text-[11px] text-slate-400">—</td>
+                    <td class="px-2 py-1 border border-slate-300 text-left text-slate-400 text-[11px] line-through">{{ m.code }}</td>
+                    <td class="px-2 py-1 border border-slate-300 text-left text-slate-400 text-[11px] line-through">{{ m.name }}</td>
+                    <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">—</td>
+                    <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">{{ m.credits }}</td>
+                    <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">—</td>
+                    <td class="px-2 py-1 border border-slate-300 text-center">
+                      <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="bg-blue-600 text-white rounded w-6 h-6 text-[10px] font-bold flex items-center justify-center hover:bg-blue-700 shadow-sm" title="Undo delete">↩</button>
+                    </td>
+                  </tr>
                 </tbody>
                 <tfoot>
                   <tr class="style1" style="background-color: #F0F8FF; height: 17px;">
                     <td class="px-2 py-1 border border-slate-300 text-left font-bold text-[11px]" colspan="4">TOTAL</td>
-                    <td class="px-2 py-1 border border-slate-300 text-center font-bold text-[11px]">80</td>
+                    <td class="px-2 py-1 border border-slate-300 text-center font-bold text-[11px]">{{ dbaRemaining[s.matrix_no]?.totalCredits ?? 0 }}</td>
                     <td class="px-2 py-1 border border-slate-300"></td>
                     <td class="px-2 py-1 border border-slate-300"></td>
                   </tr>
