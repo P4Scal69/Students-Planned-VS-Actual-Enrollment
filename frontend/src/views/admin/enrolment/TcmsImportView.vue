@@ -1849,9 +1849,9 @@ const openMailtoDraft = () => {
                 <tbody>
                   <template v-for="m in dbaModules" :key="`${s.matrix_no}-${m.code}`">
                     <tr v-if="!isSubjectDeleted(s.matrix_no, m.code)" class="style1" style="height: 17px;">
-                      <td class="group px-2 py-1 border border-slate-300 text-slate-600 text-center text-[11px]">
-                        <span class="group-hover:hidden">{{ rowNumber(s.matrix_no, m.code) }}</span>
-                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="hidden group-hover:inline-block bg-red-600 text-white rounded w-5 h-5 text-[9px] font-bold" title="Delete subject">✕</button>
+                      <td class="group px-2 py-1 border border-slate-300 text-center text-[11px] relative">
+                        <span class="group-hover:opacity-0">{{ rowNumber(s.matrix_no, m.code) }}</span>
+                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="absolute inset-0 bg-red-600 text-white opacity-0 group-hover:opacity-100 text-[9px] font-bold flex items-center justify-center" title="Delete subject">✕</button>
                       </td>
                       <td class="px-2 py-1 border border-slate-300 text-left font-medium text-[11px]">{{ m.code }}</td>
                       <td class="px-2 py-1 border border-slate-300 text-left text-[11px]">{{ m.name }}</td>
@@ -1885,15 +1885,15 @@ const openMailtoDraft = () => {
                       </td>
                     </tr>
                     <tr v-else class="style1" style="height: 17px; opacity: 0.6;">
-                      <td class="px-2 py-1 border border-slate-300 text-center text-[11px] text-slate-400">—</td>
+                      <td class="px-2 py-1 border border-slate-300 text-center text-[11px] relative">
+                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="absolute inset-0 bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center" title="Undo delete">↩</button>
+                      </td>
                       <td class="px-2 py-1 border border-slate-300 text-left text-slate-400 text-[11px] line-through">{{ m.code }}</td>
                       <td class="px-2 py-1 border border-slate-300 text-left text-slate-400 text-[11px] line-through">{{ m.name }}</td>
                       <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">—</td>
                       <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">{{ m.credits }}</td>
                       <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">—</td>
-                      <td class="px-2 py-1 border border-slate-300 text-center">
-                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="bg-blue-600 text-white rounded w-6 h-6 text-[10px] font-bold flex items-center justify-center hover:bg-blue-700 shadow-sm" title="Undo delete">↩</button>
-                      </td>
+                      <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">—</td>
                     </tr>
                   </template>
                 </tbody>
