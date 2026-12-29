@@ -150,7 +150,7 @@ const DBA_STRUCTURE = {
   'DBA7108E': { name: 'Strategic Human Resource Management', credits: 4 },
   'DBA7109E': { name: 'Corporate Entrepreneurial Strategies', credits: 4 },
   'DBA7110E': { name: 'Advanced Strategic Management', credits: 4 },
-  'DBA7111E': { name: 'Dissertation', credits: 40 },
+  'DBA7111E': { name: 'Dissertation', credits: 40, prereq: 'DBA8601E' },
 }
 
 // Programme structures by programme code
@@ -325,9 +325,9 @@ const pageSections = usePageSectionsStore()
 const route = useRoute()
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('compare', v), { immediate: true })
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('emailDraft', v), { immediate: true })
-watch(() => !!(gradePreview.value && compareResults.value), (v) => pageSections.setVisible('exam', v), { immediate: true })
+watch(() => !!(gradePreview.value), (v) => pageSections.setVisible('exam', v), { immediate: true })
 watch(() => !!(gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
-watch(() => !!(gradePreview.value && subjectsMeta.value.length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
+watch(() => !!(gradePreview.value && programmeModules(selectedProgramme.value).length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
 onBeforeUnmount(() => pageSections.reset())
 
 // Auto-set examLevel from programme
@@ -464,9 +464,20 @@ const progressStudents = computed(() => {
 // Prerequisite map (normalized subject key -> [prerequisite keys]) from plan-file metadata
 const prereqMap = computed(() => {
   const map = {}
-  for (const sm of (subjectsMeta.value || [])) {
-    const keys = prereqKeysOf(sm.prereq)
-    if (keys.length) map[normalizeCodeKey(sm.code)] = keys
+  const modules = programmeModules(selectedProgramme.value)
+  if (modules.length) {
+    // Fed structure is authoritative for prerequisites; plan-file metadata is ignored.
+    for (const m of modules) {
+      if (m.prereq) {
+        const keys = prereqKeysOf(m.prereq)
+        if (keys.length) map[normalizeCodeKey(m.code)] = keys
+      }
+    }
+  } else {
+    for (const sm of (subjectsMeta.value || [])) {
+      const keys = prereqKeysOf(sm.prereq)
+      if (keys.length) map[normalizeCodeKey(sm.code)] = keys
+    }
   }
   return map
 })
@@ -649,13 +660,13 @@ const studyModules = computed(() => {
   }
   const struct = programmeModules(selectedProgramme.value)
   if (struct.length) {
-    // Fed structure is authoritative for sequence/names/credits (identical to
-    // Programme Progress); plan-file metadata only supplies prerequisites.
+    // Fed structure is authoritative for sequence/names/credits AND prerequisites;
+    // plan-file metadata is ignored when a fed programme structure exists.
     return struct.map(m => ({
       code: m.code,
       name: m.name,
       credits: m.credits,
-      prereq: metaByKey.get(normalizeCodeKey(m.code))?.prereq || '',
+      prereq: m.prereq || '',
     }))
   }
   return (subjectsMeta.value || []).map(sm => ({
@@ -1664,7 +1675,7 @@ const openMailtoDraft = () => {
       </div>
 
       <!-- Exam Results -->
-      <div v-if="gradePreview && compareResults" id="section-exam" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+      <div v-if="gradePreview" id="section-exam" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
         <div class="bg-slate-900 px-4 py-2.5 flex items-center flex-wrap gap-2">
           <h2 class="font-semibold text-white">Exam Results</h2>
           <span class="text-xs px-2 py-0.5 rounded bg-white/15 text-white font-medium">{{ examLevel }}</span>
@@ -1996,7 +2007,7 @@ const openMailtoDraft = () => {
       </div>
 
       <!-- Study Plan -->
-      <div v-if="gradePreview && subjectsMeta.length" id="section-study-plan" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+      <div v-if="gradePreview && dbaModules.value.length" id="section-study-plan" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
         <div class="bg-slate-900 px-4 py-4 flex items-center gap-2">
           <h2 class="font-semibold text-white">Study Plan</h2>
           <span class="ml-auto text-xs text-slate-300">{{ progressStudents.length }} student(s) · {{ studyModules.length }} subject(s) in plan</span>
