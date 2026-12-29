@@ -1884,7 +1884,7 @@ const openMailtoDraft = () => {
                         <span v-else class="bg-amber-100 text-amber-700 border border-amber-300 inline-block px-2 py-0.5 rounded text-[10px] font-medium">REMAINING</span>
                       </td>
                     </tr>
-                    <tr v-else class="style1" style="height: 17px; opacity: 0.6;">
+                    <tr v-else class="style1" style="height: 17px;">
                       <td class="group px-2 py-1 border border-slate-300 text-center text-[11px] relative">
                         <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="absolute inset-0 bg-blue-600 text-white flex items-center justify-center" title="Undo delete">
                           <svg class="w-3 h-4" fill="currentColor" viewBox="0 0 454.839 454.839" xmlns="http://www.w3.org/2000/svg">
