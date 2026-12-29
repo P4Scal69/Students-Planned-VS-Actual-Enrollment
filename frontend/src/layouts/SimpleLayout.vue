@@ -30,11 +30,6 @@ const scrollToSection = (id) => {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-const nav = [
-  { label: 'Data Import', to: '/imports', icon: Upload },
-  { label: 'Load History', to: '/load-history', icon: History },
-]
-
 const settingsNav = computed(() => [
   { label: 'Change Password', to: '/change-password', icon: Settings },
   ...(user.value?.role === 'admin' ? [
@@ -92,25 +87,23 @@ onMounted(loadUser)
 
       <!-- Navigation -->
       <nav class="flex-1 p-1 space-y-0.5">
+        <!-- Data Import -->
         <router-link
-          v-for="item in nav"
-          :key="item.label"
-          :to="item.to"
-          :title="item.label"
+          to="/imports"
+          title="Data Import"
           class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-slate-800 text-slate-200 transition-colors"
           :class="[
             collapsed ? 'justify-center px-2' : '',
-            route.path === item.to ? 'bg-blue-700 text-white' : 'text-slate-300 hover:text-white'
+            route.path === '/imports' ? 'bg-blue-700 text-white' : 'text-slate-300 hover:text-white'
           ]"
           exact-active-class="bg-blue-700 text-white"
         >
-          <component :is="item.icon" class="w-5 h-5 shrink-0" />
-          <span v-if="!collapsed" class="text-sm">{{ item.label }}</span>
+          <Upload class="w-5 h-5 shrink-0" />
+          <span v-if="!collapsed" class="text-sm">Data Import</span>
         </router-link>
 
-        <!-- Page sections (Data Import page only; Step 3 links appear
-             only while those sections are rendered) -->
-        <div v-if="!collapsed && route.path === '/imports' && visibleSections.length" class="pt-4">
+        <!-- Page sections (only when files have been uploaded) -->
+        <div v-if="!collapsed && route.path === '/imports' && visibleSections.length" class="pt-1 pb-1">
           <div class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Sections</div>
           <button
             v-for="section in visibleSections"
@@ -122,6 +115,21 @@ onMounted(loadUser)
             {{ section.label }}
           </button>
         </div>
+
+        <!-- Load History (pushed below sections when they appear) -->
+        <router-link
+          to="/load-history"
+          title="Load History"
+          class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-slate-800 text-slate-200 transition-colors"
+          :class="[
+            collapsed ? 'justify-center px-2' : '',
+            route.path === '/load-history' ? 'bg-blue-700 text-white' : 'text-slate-300 hover:text-white'
+          ]"
+          exact-active-class="bg-blue-700 text-white"
+        >
+          <History class="w-5 h-5 shrink-0" />
+          <span v-if="!collapsed" class="text-sm">Load History</span>
+        </router-link>
       </nav>
 
       <!-- Account & logout -->
