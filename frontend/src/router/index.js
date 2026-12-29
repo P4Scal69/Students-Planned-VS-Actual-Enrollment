@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import SimpleLayout from '../layouts/SimpleLayout.vue'
 import TcmsImportView from '../views/admin/enrolment/TcmsImportView.vue'
@@ -8,6 +9,9 @@ import ForgotPasswordView from '../views/auth/ForgotPasswordView.vue'
 import ChangePasswordView from '../views/auth/ChangePassword.vue'
 import AdminPasswordManagementView from '../views/auth/AdminPasswordManagement.vue'
 import AuditLogView from '../views/admin/AuditLogView.vue'
+
+export const isNavigating = ref(false)
+let cached = { token: null, role: null }
 
 const router = createRouter({
   history: createWebHistory(),
@@ -48,34 +52,33 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to, from, next) => {
+  isNavigating.value = true
   const token = localStorage.getItem('token')
   const requiresAuth = to.matched.some((route) => route.meta.requiresAuth)
   const requiresAdmin = to.matched.some((route) => route.meta.requiresAdmin)
 
-  if (requiresAuth && !token) {
-    return next('/login')
-  }
-
-  if (to.path === '/login' && token) {
-    return next('/imports')
-  }
+  if (requiresAuth && !token) return next('/login')
+  if (to.path === '/login' && token) return next('/imports')
 
   if (token && requiresAdmin) {
-    // Fetch user to check admin role
-    try {
-      const api = (await import('../api/client')).default
-      const res = await api.get('/me')
-      const role = res.data.user?.role
-      if (role !== 'admin') {
-        return next('/imports')
+    // Only ask the server once per login
+    if (cached.token !== token) {
+      try {
+        const api = (await import('../api/client')).default
+        const res = await api.get('/me')
+        cached = { token, role: res.data.user?.role }
+      } catch {
+        localStorage.removeItem('token')
+        return next('/login')
       }
-    } catch {
-      localStorage.removeItem('token')
-      return next('/login')
     }
+    if (cached.role !== 'admin') return next('/imports')
   }
 
   next()
 })
+
+router.afterEach(() => { isNavigating.value = false })
+router.onError(() => { isNavigating.value = false })
 
 export default router
