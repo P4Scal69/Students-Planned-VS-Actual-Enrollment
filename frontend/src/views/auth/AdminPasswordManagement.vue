@@ -244,55 +244,60 @@ const deleteUser = async (user) => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="user in users" :key="user.id" class="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
-                <td class="py-3 text-slate-900 font-medium">{{ user.username || '-' }}</td>
-                <td class="py-3 text-slate-700">{{ user.name }}</td>
-                <td class="py-3">
-                  <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
-                    <User class="w-3 h-3" />
-                    {{ user.role?.name || '—' }}
-                  </span>
-                </td>
-                <td class="py-3">
-                  <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium"
-                    :class="user.status === 'active' ? 'bg-green-50 text-green-700 border border-green-100' : 'bg-red-50 text-red-700 border border-red-100'">
-                    <Lock class="w-3 h-3" />
-                    {{ user.status }}
-                  </span>
-                  <span v-if="user.must_change_password" class="ml-2 inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-amber-50 text-amber-700 border border-amber-100">
-                    Temp pw
-                  </span>
-                </td>
-                <td class="py-3">
-                  <div class="flex items-center justify-end gap-3">
-                    <button
-                      @click="openEditModal(user)"
-                      :disabled="actionLoading"
-                      title="Edit user"
-                      class="text-slate-500 hover:text-blue-700 disabled:opacity-50"
-                    >
-                      <Pencil class="w-4 h-4" />
-                    </button>
-                    <button
-                      @click="deleteUser(user)"
-                      :disabled="actionLoading"
-                      title="Delete user"
-                      class="text-slate-500 hover:text-red-700 disabled:opacity-50"
-                    >
-                      <Trash2 class="w-4 h-4" />
-                    </button>
-                    <button
-                      @click="openResetModal(user)"
-                      class="text-blue-600 hover:text-blue-800 text-sm font-medium underline underline-offset-4"
-                    >
-                      Reset Password
-                    </button>
-                  </div>
-                </td>
+              <tr v-if="loading">
+                <td colspan="5" class="py-8 text-center text-slate-500 text-sm">Loading...</td>
               </tr>
-              <tr v-if="users.length === 0">
-                <td colspan="6" class="py-8 text-center text-slate-500">No users found.</td>
+              <tr v-else-if="users.length === 0">
+                <td colspan="5" class="py-8 text-center text-slate-500">No users found.</td>
               </tr>
+              <template v-if="!loading">
+                <tr v-for="user in users" :key="user.id" class="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
+                  <td class="py-3 text-slate-900 font-medium">{{ user.username || '-' }}</td>
+                  <td class="py-3 text-slate-700">{{ user.name }}</td>
+                  <td class="py-3">
+                    <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
+                      <User class="w-3 h-3" />
+                      {{ user.role?.name || '—' }}
+                    </span>
+                  </td>
+                  <td class="py-3">
+                    <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium"
+                      :class="user.status === 'active' ? 'bg-green-50 text-green-700 border border-green-100' : 'bg-red-50 text-red-700 border border-red-100'">
+                      <Lock class="w-3 h-3" />
+                      {{ user.status }}
+                    </span>
+                    <span v-if="user.must_change_password" class="ml-2 inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-amber-50 text-amber-700 border border-amber-100">
+                      Temp pw
+                    </span>
+                  </td>
+                  <td class="py-3">
+                    <div class="flex items-center justify-end gap-3">
+                      <button
+                        @click="openEditModal(user)"
+                        :disabled="actionLoading"
+                        title="Edit user"
+                        class="text-slate-500 hover:text-blue-700 disabled:opacity-50"
+                      >
+                        <Pencil class="w-4 h-4" />
+                      </button>
+                      <button
+                        @click="deleteUser(user)"
+                        :disabled="actionLoading"
+                        title="Delete user"
+                        class="text-slate-500 hover:text-red-700 disabled:opacity-50"
+                      >
+                        <Trash2 class="w-4 h-4" />
+                      </button>
+                      <button
+                        @click="openResetModal(user)"
+                        class="text-blue-600 hover:text-blue-800 text-sm font-medium underline underline-offset-4"
+                      >
+                        Reset Password
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
             </tbody>
           </table>
         </div>
