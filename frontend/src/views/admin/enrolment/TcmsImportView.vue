@@ -326,7 +326,7 @@ const route = useRoute()
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('compare', v), { immediate: true })
 watch(() => !!compareResults.value, (v) => pageSections.setVisible('emailDraft', v), { immediate: true })
 watch(() => !!(gradePreview.value), (v) => pageSections.setVisible('exam', v), { immediate: true })
-watch(() => !!(gradePreview.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
+watch(() => !!(gradePreview.value && selectedProgramme.value), (v) => pageSections.setVisible('progress', v), { immediate: true })
 watch(() => !!(gradePreview.value && programmeModules(selectedProgramme.value).length), (v) => pageSections.setVisible('studyPlan', v), { immediate: true })
 onBeforeUnmount(() => pageSections.reset())
 
@@ -1802,7 +1802,7 @@ const openMailtoDraft = () => {
       </div>
 
        <!-- Programme Progress (University-style transcript) -->
-      <div v-if="gradePreview" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+      <div v-if="gradePreview && selectedProgramme" id="section-progress" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
           <div class="bg-slate-900 px-4 py-4">
             <h3 class="font-semibold text-white">{{ selectedProgramme ? selectedProgramme + ' Programme Progress' : 'Programme Progress' }}</h3>
           </div>
