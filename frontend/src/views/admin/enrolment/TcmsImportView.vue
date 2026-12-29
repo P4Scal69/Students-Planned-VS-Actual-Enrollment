@@ -2007,7 +2007,7 @@ const openMailtoDraft = () => {
       </div>
 
       <!-- Study Plan -->
-      <div v-if="gradePreview && dbaModules.value.length" id="section-study-plan" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
+      <div v-if="gradePreview && dbaModules.length" id="section-study-plan" class="mt-4 -mx-4 lg:-mx-6 scroll-mt-4">
         <div class="bg-slate-900 px-4 py-4 flex items-center gap-2">
           <h2 class="font-semibold text-white">Study Plan</h2>
           <span class="ml-auto text-xs text-slate-300">{{ progressStudents.length }} student(s) · {{ studyModules.length }} subject(s) in plan</span>
@@ -2130,7 +2130,7 @@ const openMailtoDraft = () => {
         <input v-model="newHistoryName" type="text" class="w-full px-3 py-2 border border-slate-200 rounded text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" placeholder="e.g. Semester 1 2025 Plan vs Actual" />
       </div>
       <div class="flex items-center gap-2">
-        <button @click="showSaveHistoryDialog = false; newHistoryName.value = ''" class="px-4 py-2 text-slate-600 bg-slate-100 rounded hover:bg-slate-200 text-sm">Cancel</button>
+        <button @click="showSaveHistoryDialog = false; newHistoryName = ''" class="px-4 py-2 text-slate-600 bg-slate-100 rounded hover:bg-slate-200 text-sm">Cancel</button>
         <button @click="saveToLoadHistory" :disabled="savingHistory" class="px-4 py-2 bg-blue-900 text-white rounded hover:bg-blue-800 disabled:opacity-40 text-sm">{{ savingHistory ? 'Saving...' : 'Save' }}</button>
       </div>
     </div>
