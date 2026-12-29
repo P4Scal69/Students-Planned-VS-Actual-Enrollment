@@ -17,7 +17,6 @@ const loading = ref(false)
 // the pageSections store, so Step 3 sections (Exam Results, Programme
 // Progress, Study Plan) only show up after a grade file is uploaded.
 const SECTION_LINKS = [
-  { id: 'section-upload', label: 'Upload & Preview', key: 'upload' },
   { id: 'section-compare', label: 'Plan vs Actual', key: 'compare' },
   { id: 'section-email-draft', label: 'Email Draft', key: 'emailDraft' },
   { id: 'section-exam', label: 'Exam Results', key: 'exam' },
