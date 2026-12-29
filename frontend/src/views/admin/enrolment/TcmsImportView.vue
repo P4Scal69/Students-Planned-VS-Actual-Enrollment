@@ -499,14 +499,8 @@ const activeModulesFor = (matrixNo) => {
   return dbaModules.value.filter(m => !deleted[m.code])
 }
 
-// Visible (non-deleted) modules for one student
-const visibleModulesFor = (matrixNo) => dbaModules.value.filter(m => !isSubjectDeleted(matrixNo, m.code))
-
-// Deleted (null) modules for one student
-const deletedModulesFor = (matrixNo) => dbaModules.value.filter(m => isSubjectDeleted(matrixNo, m.code))
-
-// Hover state for delete button on row number
-const hoveredDeleteRow = ref('')
+// Row number for one subject in a student's visible module list
+const rowNumber = (matrixNo, code) => activeModulesFor(matrixNo).findIndex(m => m.code === code) + 1
 
 // Suggested intake per student per module code (for the selected programme structure),
 // including manual overrides. Excludes per-student deleted subjects.
@@ -1853,55 +1847,55 @@ const openMailtoDraft = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  <!-- Visible (non-deleted) modules -->
-                  <tr v-for="(m, idx) in visibleModulesFor(s.matrix_no)" :key="`v-${s.matrix_no}-${m.code}`" class="style1" style="height: 17px;">
-                    <td @mouseenter="hoveredDeleteRow.value = s.matrix_no + '-' + m.code" @mouseleave="hoveredDeleteRow.value = ''" class="px-2 py-1 border border-slate-300 text-slate-600 text-center text-[11px] relative">
-                      {{ idx + 1 }}
-                      <button v-if="hoveredDeleteRow.value === s.matrix_no + '-' + m.code" @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="absolute right-0 top-0 mt-0.5 mr-0.5 bg-red-600 text-white rounded w-5 h-5 text-[9px] font-bold flex items-center justify-center hover:bg-red-700 shadow-sm" title="Delete subject">✕</button>
-                    </td>
-                    <td class="px-2 py-1 border border-slate-300 text-left font-medium text-[11px]">{{ m.code }}</td>
-                    <td class="px-2 py-1 border border-slate-300 text-left text-[11px]">{{ m.name }}</td>
-                    <td class="px-2 py-1 border border-slate-300 text-center text-[11px]">
-                      <template v-if="suggestedMap[s.matrix_no]?.[m.code]">
-                        <select
-                          :value="intakeOverrides[s.matrix_no]?.[m.code] || ''"
-                          @change="onIntakeOverride(s.matrix_no, m.code, $event)"
-                          class="w-full bg-white border px-1.5 py-0.5 text-[11px] leading-tight"
-                          :class="intakeOverloaded(s.matrix_no, m.code) ? 'border-red-500 text-red-700 font-bold' : 'border-slate-300'"
-                          :title="intakePrereqWarning(s, m.code) || 'Select a different intake for this subject (overrides the suggestion)'"
-                        >
-                          <option value="" :selected="!intakeOverrides[s.matrix_no]?.[m.code]">{{ autoSuggestedMap[s.matrix_no]?.[m.code] || '—' }}</option>
-                          <option v-for="opt in intakeOptionsFor(s.matrix_no, m.code)" :key="opt" :value="opt" :selected="intakeOverrides[s.matrix_no]?.[m.code] === opt">{{ opt }}</option>
-                        </select>
-                        <div v-if="intakeOverloaded(s.matrix_no, m.code)" class="text-[9px] font-bold text-red-600">⚠ {{ intakeTotalsMap[s.matrix_no]?.[suggestedMap[s.matrix_no][m.code]] }}/{{ TERM_CREDIT_CAP }} cr</div>
-                        <div v-if="intakePrereqWarning(s, m.code)" class="text-[9px] font-bold text-red-600" :title="intakePrereqWarning(s, m.code)">⚠ prerequisite</div>
-                      </template>
-                      <span v-else>—</span>
-                    </td>
-                    <td class="px-2 py-1 border border-slate-300 text-center text-[11px]">{{ m.credits }}</td>
-                    <td class="px-2 py-1 border border-slate-300 text-center">
-                      <span v-if="studentGrade(s, m.code)" class="font-medium text-[11px]">{{ studentGrade(s, m.code) }}</span>
-                      <span v-else class="text-slate-300 text-[11px]">—</span>
-                    </td>
-                    <td class="px-2 py-1 border border-slate-300 text-center">
-                      <span v-if="studentGrade(s, m.code)" :class="isPass(studentGrade(s, m.code)) ? 'bg-emerald-100 text-emerald-700 border border-emerald-300' : 'bg-red-100 text-red-700 border border-red-300'" class="inline-block px-2 py-0.5 rounded text-[10px] font-medium">
-                        {{ isPass(studentGrade(s, m.code)) ? 'PASS' : 'FAIL' }}
-                      </span>
-                      <span v-else class="bg-amber-100 text-amber-700 border border-amber-300 inline-block px-2 py-0.5 rounded text-[10px] font-medium">REMAINING</span>
-                    </td>
-                  </tr>
-                  <!-- Deleted (null) modules with undo button -->
-                  <tr v-for="(m, idx) in deletedModulesFor(s.matrix_no)" :key="`d-${s.matrix_no}-${m.code}`" class="style1" style="height: 17px; opacity: 0.6;">
-                    <td class="px-2 py-1 border border-slate-300 text-center text-[11px] text-slate-400">—</td>
-                    <td class="px-2 py-1 border border-slate-300 text-left text-slate-400 text-[11px] line-through">{{ m.code }}</td>
-                    <td class="px-2 py-1 border border-slate-300 text-left text-slate-400 text-[11px] line-through">{{ m.name }}</td>
-                    <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">—</td>
-                    <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">{{ m.credits }}</td>
-                    <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">—</td>
-                    <td class="px-2 py-1 border border-slate-300 text-center">
-                      <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="bg-blue-600 text-white rounded w-6 h-6 text-[10px] font-bold flex items-center justify-center hover:bg-blue-700 shadow-sm" title="Undo delete">↩</button>
-                    </td>
-                  </tr>
+                  <template v-for="m in dbaModules" :key="`${s.matrix_no}-${m.code}`">
+                    <tr v-if="!isSubjectDeleted(s.matrix_no, m.code)" class="style1" style="height: 17px;">
+                      <td class="group px-2 py-1 border border-slate-300 text-slate-600 text-center text-[11px]">
+                        <span class="group-hover:hidden">{{ rowNumber(s.matrix_no, m.code) }}</span>
+                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="hidden group-hover:inline-block bg-red-600 text-white rounded w-5 h-5 text-[9px] font-bold" title="Delete subject">✕</button>
+                      </td>
+                      <td class="px-2 py-1 border border-slate-300 text-left font-medium text-[11px]">{{ m.code }}</td>
+                      <td class="px-2 py-1 border border-slate-300 text-left text-[11px]">{{ m.name }}</td>
+                      <td class="px-2 py-1 border border-slate-300 text-center text-[11px]">
+                        <template v-if="suggestedMap[s.matrix_no]?.[m.code]">
+                          <select
+                            :value="intakeOverrides[s.matrix_no]?.[m.code] || ''"
+                            @change="onIntakeOverride(s.matrix_no, m.code, $event)"
+                            class="w-full bg-white border px-1.5 py-0.5 text-[11px] leading-tight"
+                            :class="intakeOverloaded(s.matrix_no, m.code) ? 'border-red-500 text-red-700 font-bold' : 'border-slate-300'"
+                            :title="intakePrereqWarning(s, m.code) || 'Select a different intake for this subject (overrides the suggestion)'"
+                          >
+                            <option value="" :selected="!intakeOverrides[s.matrix_no]?.[m.code]">{{ autoSuggestedMap[s.matrix_no]?.[m.code] || '—' }}</option>
+                            <option v-for="opt in intakeOptionsFor(s.matrix_no, m.code)" :key="opt" :value="opt" :selected="intakeOverrides[s.matrix_no]?.[m.code] === opt">{{ opt }}</option>
+                          </select>
+                          <div v-if="intakeOverloaded(s.matrix_no, m.code)" class="text-[9px] font-bold text-red-600">⚠ {{ intakeTotalsMap[s.matrix_no]?.[suggestedMap[s.matrix_no][m.code]] }}/{{ TERM_CREDIT_CAP }} cr</div>
+                          <div v-if="intakePrereqWarning(s, m.code)" class="text-[9px] font-bold text-red-600" :title="intakePrereqWarning(s, m.code)">⚠ prerequisite</div>
+                        </template>
+                        <span v-else>—</span>
+                      </td>
+                      <td class="px-2 py-1 border border-slate-300 text-center text-[11px]">{{ m.credits }}</td>
+                      <td class="px-2 py-1 border border-slate-300 text-center">
+                        <span v-if="studentGrade(s, m.code)" class="font-medium text-[11px]">{{ studentGrade(s, m.code) }}</span>
+                        <span v-else class="text-slate-300 text-[11px]">—</span>
+                      </td>
+                      <td class="px-2 py-1 border border-slate-300 text-center">
+                        <span v-if="studentGrade(s, m.code)" :class="isPass(studentGrade(s, m.code)) ? 'bg-emerald-100 text-emerald-700 border border-emerald-300' : 'bg-red-100 text-red-700 border border-red-300'" class="inline-block px-2 py-0.5 rounded text-[10px] font-medium">
+                          {{ isPass(studentGrade(s, m.code)) ? 'PASS' : 'FAIL' }}
+                        </span>
+                        <span v-else class="bg-amber-100 text-amber-700 border border-amber-300 inline-block px-2 py-0.5 rounded text-[10px] font-medium">REMAINING</span>
+                      </td>
+                    </tr>
+                    <tr v-else class="style1" style="height: 17px; opacity: 0.6;">
+                      <td class="px-2 py-1 border border-slate-300 text-center text-[11px] text-slate-400">—</td>
+                      <td class="px-2 py-1 border border-slate-300 text-left text-slate-400 text-[11px] line-through">{{ m.code }}</td>
+                      <td class="px-2 py-1 border border-slate-300 text-left text-slate-400 text-[11px] line-through">{{ m.name }}</td>
+                      <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">—</td>
+                      <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">{{ m.credits }}</td>
+                      <td class="px-2 py-1 border border-slate-300 text-center text-slate-400 text-[11px]">—</td>
+                      <td class="px-2 py-1 border border-slate-300 text-center">
+                        <button @click.stop="toggleDeleteSubject(s.matrix_no, m.code)" class="bg-blue-600 text-white rounded w-6 h-6 text-[10px] font-bold flex items-center justify-center hover:bg-blue-700 shadow-sm" title="Undo delete">↩</button>
+                      </td>
+                    </tr>
+                  </template>
                 </tbody>
                 <tfoot>
                   <tr class="style1" style="background-color: #F0F8FF; height: 17px;">
